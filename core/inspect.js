@@ -5,6 +5,26 @@ import { gameIds, loadGame } from './util.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const problems = [], say = m => { problems.push(m); console.error('::error::' + m); };
 const browser = await chromium.launch();
+// Move a mouse across a row of cards and along a card's edge, watching every frame. Pictures must glide, never jump.
+async function hover(page, base) {
+  await page.goto(base + '/', { waitUntil: 'networkidle' });
+  await page.evaluate(() => scrollTo({ top: 560, behavior: 'instant' })); await page.waitForTimeout(700);
+  const row = await page.evaluate(() => [...document.querySelectorAll('.tile:not(.big)')].map(t => t.getBoundingClientRect()).filter(r => r.top > 150 && r.bottom < innerHeight - 20).slice(0, 4).map(r => ({ x: r.left, y: r.top, w: r.width, h: r.height })));
+  if (row.length < 2) return say('computer: no cards to try the mouse on');
+  await page.evaluate(() => {
+    const art = [...document.querySelectorAll('.tile .art')].filter(e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
+    let last, before = performance.now(); window.jump = 0;
+    const look = now => { const at = art.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top]; }).flat(), slow = Math.max(1, (now - before) / 16.7); if (last) at.forEach((v, i) => { jump = Math.max(jump, Math.abs(v - last[i]) / slow); }); last = at; before = now; requestAnimationFrame(look); };
+    requestAnimationFrame(look);
+  });
+  const go = async (x1, y1, x2, y2) => { for (let i = 0; i <= 70; i++) { await page.mouse.move(x1 + (x2 - x1) * i / 70, y1 + (y2 - y1) * i / 70); await page.waitForTimeout(12); } };
+  const a = row[0], b = row[1], z = row.at(-1);
+  await go(a.x, a.y + a.h / 2, z.x + z.w, a.y + a.h / 2);
+  await go(b.x + b.w - 1.5, b.y + 5, b.x + b.w - 1.5, b.y + b.h - 5);
+  await page.waitForTimeout(500);
+  const jump = await page.evaluate(() => window.jump);
+  if (jump > 7) say(`computer: pictures jump ${jump.toFixed(0)}px in one frame under the mouse`);
+}
 for (const id of await gameIds()) {
   const game = await loadGame(id), base = process.env.SITE ?? game.siteUrl;
   const v = await (await fetch(base + '/version.json', { cache: 'no-store' })).json().catch(() => ({}));
@@ -27,6 +47,7 @@ for (const id of await gameIds()) {
       if (hidden) say(`${name}: ${path} left ${hidden} things invisible after scrolling`);
       if (path === '/' && f.first > Math.max(480, height * 0.95)) say(`${name}: visitors must scroll before seeing any item`);
     }
+    if (name === 'computer') await hover(page, base);
     await page.goto(base + '/'); await page.fill('#q', 'prime');
     if (!(await page.waitForSelector('#hits a', { timeout: 8000 }).catch(() => 0))) say(`${name}: search is not working`);
   }

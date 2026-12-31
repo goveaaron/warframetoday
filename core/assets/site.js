@@ -38,14 +38,16 @@ const arrive = (list, now) => { if (seen && !now) for (const e of list) { e.clas
 arrive($$('.tile,.sh,.shop h3,.visits>li,.mini>li,.item h2'));
 // Cards lean towards the mouse. Each one glides to its target a little every frame, so it never jerks.
 if (!still && matchMedia('(hover: hover)').matches) {
-  const live = new Map(); let over = null, frame = 0;
-  const step = () => {
+  const live = new Map(); let over = null, frame = 0, last = 0;
+  const step = now => {
+    // Based on time, not frames, so it feels the same on every screen.
+    const dt = Math.min(50, now - (last || now - 16)), a = 1 - Math.exp(-dt / 120), g = 1 - Math.exp(-dt / 150); last = now;
     for (const [c, s] of live) {
-      s.x += (s.tx - s.x) * 0.14; s.y += (s.ty - s.y) * 0.14; s.h += (s.th - s.h) * 0.12;
-      if (!s.th && s.h < 0.004) { live.delete(c); c.classList.remove('lean'); for (const v of ['--x', '--y', '--h']) c.style.removeProperty(v); continue; }
+      s.x += (s.tx - s.x) * a; s.y += (s.ty - s.y) * a; s.h += (s.th - s.h) * g;
+      if (!s.th && s.h < 0.002 && Math.abs(s.x) + Math.abs(s.y) < 0.004) { live.delete(c); c.classList.remove('lean'); for (const v of ['--x', '--y', '--h']) c.style.removeProperty(v); continue; }
       c.style.setProperty('--x', s.x.toFixed(4)); c.style.setProperty('--y', s.y.toFixed(4)); c.style.setProperty('--h', s.h.toFixed(4));
     }
-    frame = live.size ? requestAnimationFrame(step) : 0;
+    frame = live.size ? requestAnimationFrame(step) : 0; if (!frame) last = 0;
   };
   const drop = () => { const s = live.get(over); if (s) s.tx = s.ty = s.th = 0; over = null; };
   document.addEventListener('pointermove', e => {
@@ -104,6 +106,7 @@ document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.match
 // Kept in this browser only. Nothing is sent anywhere.
 const KEY = 'watchlist'; let mine; try { mine = new Set(JSON.parse(localStorage.getItem(KEY)) ?? []); } catch { mine = new Set(); }
 const paint = () => { for (const b of $$('[data-s]')) { const on = mine.has(b.dataset.s); b.setAttribute('aria-pressed', on); if (b.classList.contains('watch')) b.lastElementChild.textContent = on ? 'On your watchlist' : 'Add to watchlist'; } };
+const layers = art => { const b = el('span', 'body'); b.append(el('span', 'foil'), art); return [el('span', 'halo'), b]; };
 const starFor = i => { const b = el('button', 'star'); b.dataset.s = i[1]; b.setAttribute('aria-label', 'Watch ' + i[0]); b.setAttribute('aria-pressed', mine.has(i[1])); return b; };
 async function tally() {
   const badge = $('.mine b'); if (!mine.size) { badge.hidden = true; if ($('#wl')) showList([]); return; }
@@ -115,7 +118,7 @@ async function tally() {
 function showList(list, d) {
   const now = Date.now(), on = list.filter(i => i[5] > now), off = list.filter(i => i[5] <= now).sort((a, b) => b[4] - a[4]), shops = new Map(d?.shops.map(s => [s[0], s[2]]));
   $('#wl-note').textContent = list.length ? `${on.length} of ${list.length} in store now.` : 'Nothing here yet. Tap the star on an item to follow it, and this page will show when it is back and for how much.';
-  const group = (h, l) => { if (!l.length) return []; const g = el('ul', 'grid'); g.append(...l.map(i => { const li = el('li', 'tile'), a = el('a', 'card'), art = el('span', 'art'), t = el('span', 'txt'), cost = el('span', 'cost'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); for (const [n, c] of i[9] || []) cost.append(el('span', 'p c-' + c, `${n.toLocaleString('en-GB')} ${n === 1 ? d.money[c].replace(/s$/, '') : d.money[c]}`)); if (!i[9]) cost.textContent = 'Price not published'; t.append(el('span', 'type', i[2]), el('strong', '', i[0]), cost, el('span', 'seen', i[5] > now ? words(i[5] - now) + ' left' : `Last sold ${words(now - i[4])} ago`)); a.append(el('span', 'foil'), art, t); li.append(a, starFor(i)); return li; })); return [el('h2', '', h), g]; };
+  const group = (h, l) => { if (!l.length) return []; const g = el('ul', 'grid'); g.append(...l.map(i => { const li = el('li', 'tile'), a = el('a', 'card'), art = el('span', 'art'), t = el('span', 'txt'), cost = el('span', 'cost'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); for (const [n, c] of i[9] || []) cost.append(el('span', 'p c-' + c, `${n.toLocaleString('en-GB')} ${n === 1 ? d.money[c].replace(/s$/, '') : d.money[c]}`)); if (!i[9]) cost.textContent = 'Price not published'; t.append(el('span', 'type', i[2]), el('strong', '', i[0]), cost, el('span', 'seen', i[5] > now ? words(i[5] - now) + ' left' : `Last sold ${words(now - i[4])} ago`)); a.append(...layers(art), t); li.append(a, starFor(i)); return li; })); return [el('h2', '', h), g]; };
   $('#wl').replaceChildren(...group('In store now', on), ...group('Waiting for', off));
 }
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-s]'); if (!b) return; const k = b.dataset.s; mine.has(k) ? mine.delete(k) : mine.add(k); try { localStorage.setItem(KEY, JSON.stringify([...mine])); } catch {} paint(); tally(); });
@@ -136,7 +139,7 @@ const form = $('#filters');
 if (form) {
   const P = new URLSearchParams(location.search); for (const f of form.elements) if (f.name && P.get(f.name)) f.value = P.get(f.name);
   let list = [], shown = 0, shops, started = false;
-  const card = i => { const li = el('li', 'tile'), a = el('a'), art = el('span', 'art'), t = el('span', 'txt'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); else { const n = el('span', 'nopic', i[2]); n.append(el('small', '', 'No picture available')); art.append(n); } a.className = 'card'; t.append(el('span', 'type', i[2]), el('strong', '', i[0]), el('span', 'cost when', when(i)), el('span', 'seen', `Seen ${i[6]} time${i[6] === 1 ? '' : 's'}`)); a.append(el('span', 'foil'), art, t); li.append(a, starFor(i)); return li; };
+  const card = i => { const li = el('li', 'tile'), a = el('a'), art = el('span', 'art'), t = el('span', 'txt'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); else { const n = el('span', 'nopic', i[2]); n.append(el('small', '', 'No picture available')); art.append(n); } a.className = 'card'; t.append(el('span', 'type', i[2]), el('strong', '', i[0]), el('span', 'cost when', when(i)), el('span', 'seen', `Seen ${i[6]} time${i[6] === 1 ? '' : 's'}`)); a.append(...layers(art), t); li.append(a, starFor(i)); return li; };
   const more = calm => { const c = list.slice(shown, shown += 48).map(card); arrive(c, calm === true); $('#results').append(...c); $('#more').hidden = shown >= list.length; };
   const run = async () => {
     let d; try { d = await load(); } catch { $('#count').textContent = 'The item list could not load. Check your connection and refresh.'; return; }
