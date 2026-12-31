@@ -48,6 +48,14 @@ for (const id of await gameIds()) {
       if (path === '/' && f.first > Math.max(480, height * 0.95)) say(`${name}: visitors must scroll before seeing any item`);
     }
     if (name === 'computer') await hover(page, base);
+    if (name === 'computer' || name === 'phone') {
+      await page.goto(base + '/', { waitUntil: 'networkidle' });
+      for (const id of await page.evaluate(() => [...document.querySelectorAll('.jump a')].map(a => a.hash.slice(1)))) {
+        await page.goto('about:blank'); await page.goto(`${base}/#${id}`, { waitUntil: 'networkidle' }); for (let was = -1, n = 0; n < 20; n++) { const y = await page.evaluate(() => scrollY); if (y === was) break; was = y; await page.waitForTimeout(300); } // let the smooth scroll finish
+        const off = await page.evaluate(i => { const t = document.getElementById(i).getBoundingClientRect().top, end = scrollY + innerHeight >= document.documentElement.scrollHeight - 4; return end && t > 0 && t < innerHeight ? 0 : Math.abs(t - parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)); }, id);
+        if (off > 60) say(`${name}: the "${id}" tab lands ${off.toFixed(0)}px away from its section`);
+      }
+    }
     await page.goto(base + '/'); await page.fill('#q', 'prime');
     if (!(await page.waitForSelector('#hits a', { timeout: 8000 }).catch(() => 0))) say(`${name}: search is not working`);
   }

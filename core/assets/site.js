@@ -11,7 +11,8 @@ const counters = $$('[data-count]'), lefts = $$('[data-left]'), leaves = $$('[da
 // Each countdown is a row of fixed boxes, so digits never push each other about. Only a digit that changed is touched.
 const dial = e => { const l = e.dataset.count - Date.now(); if (l <= 0) { if (!e.over) { e.textContent = 'Changing now'; e.over = due = true; } return; }
   const t = count(l) + (calm ? '' : '.' + String(Math.floor(l / 10) % 100).padStart(2, '0'));
-  if (e.now?.length !== t.length) { e.replaceChildren(...[...t].map((c, i) => { const x = document.createElement('i'); x.textContent = c; x.className = /\d/.test(c) ? (!calm && i > t.length - 3 ? 'n cs' : 'n') : !calm && i === t.length - 3 ? 'cs' : ''; return x; })); e.now = t; return; }
+  if (e.now?.length !== t.length) { const said = document.createElement('span'); said.className = 'vh'; e.replaceChildren(...[...t].map((c, i) => { const x = document.createElement('i'); x.textContent = c; x.setAttribute('aria-hidden', 'true'); x.className = /\d/.test(c) ? (!calm && i > t.length - 3 ? 'n cs' : 'n') : !calm && i === t.length - 3 ? 'cs' : ''; return x; }), said); e.now = t; said.textContent = words(l); return; }
+  if (t.at(calm ? -4 : -7) !== e.now.at(calm ? -4 : -7)) e.lastChild.textContent = words(l); // spoken version, once a minute
   for (let i = 0; i < t.length; i++) if (t[i] !== e.now[i]) e.children[i].firstChild.data = t[i];
   e.now = t; };
 function minute() {
@@ -27,12 +28,17 @@ function minute() {
 for (const e of counters) dial(e);
 // The hundredths run only while a countdown is on screen, so they cost nothing further down the page.
 if (calm) setInterval(() => counters.forEach(dial), 1000);
-else { const near = new Set(); let run = 0; const spin = () => { near.forEach(dial); run = near.size ? requestAnimationFrame(spin) : 0; };
+else { const near = new Set(); let run = 0; let was = 0; const spin = t => { if (t - was > 38) { was = t; near.forEach(dial); } run = near.size ? requestAnimationFrame(spin) : 0; };
   const eye = new IntersectionObserver(es => { for (const e of es) e.isIntersecting ? near.add(e.target) : near.delete(e.target); run ||= requestAnimationFrame(spin); }); counters.forEach(e => eye.observe(e)); setInterval(() => counters.forEach(e => e.dataset.count <= Date.now() && dial(e)), 1000); }
 minute(); setInterval(minute, 30e3);
 // When something has changed, load the fresh page as soon as it exists.
-setInterval(async () => { if (document.hidden || !(due || Date.now() - checked > 45 * 6e4) || document.activeElement?.matches('input,select')) return; try { const v = await (await fetch('/version.json', { cache: 'no-store' })).json(); if (v.checked > checked) location.reload(); } catch {} }, 60e3);
+setInterval(async () => { if (document.hidden || !(due || Date.now() - checked > 45 * 6e4) || document.activeElement?.matches('input,select')) return; try { const v = await (await fetch('/version.json', { cache: 'no-store' })).json(); if (v.checked > checked && sessionStorage.tried !== String(v.checked)) { sessionStorage.tried = v.checked; location.reload(); } } catch {} }, 60e3);
 
+// Going back puts you where you were, with the same sections open.
+const past = performance.getEntriesByType('navigation')[0]?.type === 'back_forward' ? history.state?.spot : null;
+if (past) $$('details').forEach((d, i) => { d.open = past.open.includes(i); });
+let shown = 0;
+addEventListener('pagehide', () => { try { history.replaceState({ ...history.state, spot: { y: scrollY, shown, open: $$('details').flatMap((d, i) => (d.open ? [i] : [])) } }, ''); } catch {} });
 // ---------- Motion ----------
 window.fxReady = true;
 const still = calm, native = CSS.supports('animation-timeline: view()');
@@ -107,6 +113,7 @@ async function suggest() {
 q.addEventListener('focus', () => { load().catch(() => {}); if (q.value) suggest(); }); q.addEventListener('input', suggest);
 q.addEventListener('keydown', e => { const o = $$('[role=option]', hits); if (e.key === 'Escape') close(); else if (o.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + o.length) % o.length; o.forEach((x, n) => x.setAttribute('aria-selected', n === sel)); q.setAttribute('aria-activedescendant', o[sel].id); } else if (e.key === 'Enter' && sel >= 0) { e.preventDefault(); $('a', o[sel]).click(); } });
 document.addEventListener('click', e => { if (!e.target.closest('.find')) close(); });
+$('.find').addEventListener('focusout', e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close(); });
 document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.matches('input,select,textarea')) { e.preventDefault(); q.focus(); } });
 
 // ---------- Watchlist ----------
@@ -128,13 +135,14 @@ function showList(list, d, ideas = []) {
   const group = (h, l) => { if (!l.length) return []; const g = el('ul', 'grid'); g.append(...l.map(i => { const li = el('li', 'tile'), a = el('a', 'card'), art = el('span', 'art'), t = el('span', 'txt'), cost = el('span', 'cost'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); for (const [n, c] of i[9] || []) cost.append(el('span', 'p c-' + c, `${n.toLocaleString('en-GB')} ${n === 1 ? d.money[c].replace(/s$/, '') : d.money[c]}`)); if (!i[9]) cost.textContent = 'Price not published'; t.append(el('strong', '', i[0]), cost, el('span', 'type', i[0].toLowerCase().includes(i[2].toLowerCase()) ? '' : i[2]), el('span', 'seen', i[5] > now ? words(i[5] - now) + ' left' : `Last sold ${words(now - i[4])} ago`)); a.append(...layers(art), t); li.append(a, starFor(i)); return li; })); return [el('h2', '', h), g]; };
   $('#wl').replaceChildren(...group('In store now', on), ...group('Waiting for', off), ...group('On sale now, if you need a start', ideas));
 }
-document.addEventListener('click', e => { const b = e.target.closest?.('[data-s]'); if (!b) return; const k = b.dataset.s; mine.has(k) ? mine.delete(k) : mine.add(k); try { localStorage.setItem(KEY, JSON.stringify([...mine])); } catch {} paint(); tally(); });
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-s]'); if (!b) return; const k = b.dataset.s; mine.has(k) ? mine.delete(k) : mine.add(k); try { localStorage.setItem(KEY, JSON.stringify([...mine])); } catch {} paint(); tally(); if (!b.isConnected || b.closest('#wl')) { const n = $('#wl-note'); n.tabIndex = -1; n.focus({ preventScroll: true }); } });
 addEventListener('storage', e => { if (e.key === KEY) { mine = new Set(JSON.parse(e.newValue) ?? []); paint(); tally(); } });
 addEventListener('pageshow', e => { if (e.persisted) { try { mine = new Set(JSON.parse(localStorage.getItem(KEY)) ?? []); } catch {} paint(); tally(); } });
 paint(); (window.requestIdleCallback ?? setTimeout)(tally);
 
 // ---------- Chart labels ----------
 if ($('.col')) {
+  addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
   const tip = document.body.appendChild(el('div')); tip.id = 'tip'; tip.hidden = true;
   const show = (g, x, y) => { const [m, total, ...rows] = JSON.parse(g.dataset.tip); tip.replaceChildren(el('strong', '', `${m}: ${total} items`), ...rows.reverse().map(([n, v, c]) => { const r = el('div'), i = el('i'); i.style.background = c; r.append(i, `${n}: ${v}`); return r; })); tip.hidden = false; tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, x + 14)) + 'px'; tip.style.top = Math.max(8, y - tip.offsetHeight - 12) + 'px'; };
   document.addEventListener('pointermove', e => { const g = e.target.closest?.('.col'); if (g) show(g, e.clientX, e.clientY); else tip.hidden = true; }); document.addEventListener('pointerdown', e => { const g = e.target.closest?.('.col'); if (g) show(g, e.clientX, e.clientY); });
@@ -145,7 +153,7 @@ if ($('.col')) {
 const form = $('#filters');
 if (form) {
   const P = new URLSearchParams(location.search); for (const f of form.elements) if (f.name && P.get(f.name)) f.value = P.get(f.name);
-  let list = [], shown = 0, shops, started = false;
+  let list = [], shops, started = false;
   const card = i => { const li = el('li', 'tile'), a = el('a'), art = el('span', 'art'), t = el('span', 'txt'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); else { const n = el('span', 'nopic', i[2] || 'Item'); n.append(el('small', '', 'No picture available')); art.append(n); } a.className = 'card'; t.append(el('strong', '', i[0]), el('span', 'cost', when(i)), el('span', 'type', [i[2], i[6] === 1 ? 'seen once' : `seen ${i[6]} times`].filter(Boolean).join(', '))); a.append(...layers(art), t); li.append(a, starFor(i)); return li; };
   const more = calm => { const c = list.slice(shown, shown += 48).map(card); arrive(c, calm === true); $('#results').append(...c); $('#more').hidden = shown >= list.length; };
   const run = async () => {
@@ -156,8 +164,8 @@ if (form) {
     const by = { '': (a, b) => on(b) - on(a) || b[4] - a[4], gone: (a, b) => on(a) - on(b) || a[4] - b[4], often: (a, b) => b[6] - a[6], az: (a, b) => a[0].localeCompare(b[0]) };
     if (v.sort || !v.q.trim()) list.sort(by[v.sort]);
     $('#count').textContent = list.length ? `${list.length.toLocaleString('en-GB')} item${list.length === 1 ? '' : 's'}` : 'Nothing matches. Try a shorter name or fewer filters.';
-    $('#results').replaceChildren(); shown = 0; more(started); started = true;
-    const u = new URLSearchParams(Object.entries(v).filter(x => x[1])); history.replaceState(null, '', u.size ? '?' + u : location.pathname);
+    $('#results').replaceChildren(); shown = 0; more(started); if (!started && past) { while (shown < past.shown && shown < list.length) more(true); requestAnimationFrame(() => scrollTo({ top: past.y, behavior: 'instant' })); } started = true;
+    const u = new URLSearchParams(Object.entries(v).filter(x => x[1])); history.replaceState(history.state, '', u.size ? '?' + u : location.pathname);
   };
   form.addEventListener('input', run); form.addEventListener('submit', e => { e.preventDefault(); run(); }); $('#more').addEventListener('click', more); run();
 }
