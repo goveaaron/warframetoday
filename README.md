@@ -53,7 +53,7 @@ Pages, search, history, alerts and design are shared. `.github/workflows/update.
 
 ## Where the data comes from
 
-- Live stock: Warframe's own public feed (`api.warframe.com`).
+- Live stock: Warframe's own public feed (`api.warframe.com`). That server refuses GitHub's computers, so the live site normally uses `api.warframestat.us`, a public service for fan tools that repeats the same feed.
 - Past stock: `calamity-inc/warframe-worldstate-history` on GitHub, daily copies of that feed. That project has no licence file, so it hasn't given explicit permission. Already imported.
 - Names and pictures: `warframe-public-export-plus` and `WFCD/warframe-items` (both MIT licence). The pictures belong to Digital Extremes.
 - Font: Saira (Open Font Licence).

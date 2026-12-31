@@ -13,7 +13,7 @@ export async function fetchRetry(url, { timeout = 20e3, tries = 3 } = {}) {
       const r = await fetch(url, { signal: AbortSignal.timeout(timeout), headers: { 'user-agent': 'shop-tracker/1.0' } });
       if (r.ok) return r;
       last = new Error(`${new URL(url).host} answered with error ${r.status}`);
-      if (r.status === 404) break;
+      if ([401, 403, 404].includes(r.status)) break; // a clear "no": don't keep asking
     } catch (e) { last = new Error(`Could not reach ${new URL(url).host} (${e.cause?.code ?? e.name})`); }
   }
   throw last;

@@ -50,7 +50,8 @@ export async function updateGame(id, { fetcher, clock = Date.now() } = {}) {
     const pics = await syncImages(id, cat.items); if (pics.added) changed = true;
     await saveHistory(id, history);
     if (state.alerted) await alert(`${game.siteName}: working again`, 'Updates have recovered. Nothing for you to do.');
-    const { offers, ...rest } = snap;
+    const { offers, unsure, ...rest } = snap;
+    rest.standing ??= state.snapshot?.standing ?? [];
     Object.assign(state, { ok: true, failures: 0, alerted: false, lastGood: clock, problem: null, snapshot: { ...rest, live: offers.map(offerId) } });
     const unnamed = snap.offers.filter(o => !cat.items[o.item]?.name).length;
     console.log(`${game.siteName}: OK. ${snap.offers.length} items on sale, ${r.added} new${unnamed ? `, ${unnamed} not identified yet` : ''}${pics.failed ? `, ${pics.failed} pictures missing` : ''}.`);

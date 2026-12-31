@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { record, appearances, offerId } from '../core/history.js';
 import { check } from '../core/check.js';
-import { normalise, validate } from '../games/warframe/feed.js';
+import { normalise, validate, fromBackup } from '../games/warframe/feed.js';
 import { slugs } from '../core/update.js';
 import { serve } from '../core/serve.js';
 const H = 3600e3, D = 24 * H, T = Date.UTC(2026, 0, 10);
@@ -67,6 +67,17 @@ test('safety checks catch bad feeds', () => {
 test('page addresses are unique and never change', () => {
   const c = { a: { name: 'Same Name' }, b: { name: 'Same Name' }, c: { name: null } }; slugs(c);
   assert.equal(new Set(Object.values(c).map(x => x.slug)).size, 3); const was = c.a.slug; c.d = { name: 'Same Name' }; slugs(c); assert.equal(c.a.slug, was);
+});
+test('the backup source gives the same result, and never adds items that may be hidden', () => {
+  const i = t => new Date(t).toISOString();
+  const b = fromBackup({ timestamp: i(T),
+    voidTraders: [{ activation: i(T - H), expiry: i(T + D), character: "Baro Ki'Teer", location: 'Orcus Relay (Pluto)', inventory: [{ uniqueName: '/Lotus/StoreItems/X', ducats: 100, credits: 5000 }] }],
+    vaultTrader: { activation: i(T - D), expiry: i(T + D), inventory: [{ uniqueName: '/Lotus/StoreItems/P', ducats: 3, credits: null }, { uniqueName: '/Lotus/StoreItems/R', ducats: null, credits: 1 }] },
+    dailyDeals: [{ uniqueName: '/Lotus/StoreItems/G', activation: i(T - H), expiry: i(T + H), discount: 50, originalPrice: 190, salePrice: 95, total: 150, sold: 42 }],
+    flashSales: [{ uniqueName: '/Lotus/F', premiumOverride: 40, activation: i(T - H), expiry: i(T + D) }, { uniqueName: '/Lotus/NoPrice', isShownInMarket: true, activation: i(T - H), expiry: i(T + D) }] });
+  const a = normalise(feed()); assert.deepEqual(b.offers, a.offers.filter(o => o.item !== '/Lotus/NoPrice')); assert.deepEqual(b.visits, a.visits);
+  const h = empty(); record(h, b); assert.ok(!h.offers.some(o => o.item === '/Lotus/NoPrice'));
+  const g = empty(); record(g, a); b.feedTime += H; record(g, b); const o = g.offers.find(o => o.item === '/Lotus/NoPrice'); assert.ok(!o.cut); assert.equal(o.last, T + H);
 });
 test('a broken feed keeps old data, alerts once on the second failure, then reports recovery', async t => {
   // Runs against a throwaway copy so real data is never touched.

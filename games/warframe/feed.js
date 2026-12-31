@@ -51,7 +51,37 @@ export function normalise(w) {
   return out;
 }
 
+// Backup source: a public service made for Warframe fan tools. It repeats the same feed in its own layout,
+// so turn it back into the official layout and read both with the same code.
+export const BACKUP = 'https://api.warframestat.us/pc';
+export function fromBackup(b) {
+  const d = t => ({ $date: { $numberLong: String(Date.parse(t)) } });
+  const stock = l => (l ?? []).map(i => ({ ItemType: i.uniqueName, PrimePrice: i.ducats, RegularPrice: i.credits }));
+  const node = l => Object.keys(PLACES).find(k => PLACES[k].split(',')[0] === (l ?? '').replace(/ \(.*/, ''));
+  const w = {
+    Time: Date.parse(b.timestamp) / 1000,
+    VoidTraders: (b.voidTraders ?? [b.voidTrader]).map(t => ({ Activation: d(t.activation), Expiry: d(t.expiry), Character: t.character, Node: node(t.location), Manifest: stock(t.inventory) })),
+    PrimeVaultTraders: [b.vaultTrader].map(t => ({ Activation: d(t.activation), Expiry: d(t.expiry), Manifest: stock(t.inventory) })),
+    DailyDeals: b.dailyDeals.map(x => ({ StoreItem: x.uniqueName, Activation: d(x.activation), Expiry: d(x.expiry), Discount: x.discount, OriginalPrice: x.originalPrice, SalePrice: x.salePrice, AmountTotal: x.total, AmountSold: x.sold })),
+    FlashSales: b.flashSales.map(x => ({ TypeName: x.uniqueName, StartDate: d(x.activation), EndDate: d(x.expiry), Discount: x.discount, PremiumOverride: x.premiumOverride, RegularOverride: x.regularOverride })),
+  };
+  const s = normalise(w);
+  delete s.standing; // not included in the backup; the last known list is kept
+  // The backup doesn't say which items the game hides. An unpriced item might be one of those,
+  // so it only counts if we have already seen it listed by the official feed.
+  s.unsure = s.offers.filter(o => o.shop === 'market' && !o.price.length);
+  s.offers = s.offers.filter(o => !s.unsure.includes(o));
+  return s;
+}
+
 export async function fetchSnapshot() {
+  try { return await official(); } catch (e) {
+    console.log(`  Official feed unavailable (${e.message}). Using the backup source.`);
+    try { return fromBackup(await getJson(BACKUP)); } catch (b) { throw new Error(`Both sources failed. Official: ${e.message}. Backup: ${b.message}.`); }
+  }
+}
+
+async function official() {
   const w = await getJson(FEED);
   for (const k of ['VoidTraders', 'PrimeVaultTraders', 'DailyDeals', 'FlashSales']) if (!Array.isArray(w[k])) throw new Error(`The game feed no longer has a "${k}" list, so its format has changed.`);
   return normalise(w);

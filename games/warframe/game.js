@@ -11,7 +11,7 @@ export default {
   tagline: "What's in the Warframe store right now",
   description: "Today's Warframe store: Baro Ki'Teer, Prime Resurgence, Darvo's daily deal and limited-time skins, with prices, countdowns and when each item was last sold.",
   publisher: 'Digital Extremes Ltd.',
-  sourceNote: "Live stock comes straight from Warframe's public game feed. Past stock comes from daily copies of that same feed: near-daily since 10 June 2024, with gaps before that back to May 2023. Offers that came and went inside a gap are missing, so treat counts as minimums.",
+  sourceNote: "Live stock comes from Warframe's public game feed, read directly or through the community service warframestat.us. Past stock comes from daily copies of that same feed: near-daily since 10 June 2024, with gaps before that back to May 2023. Offers that came and went inside a gap are missing, so treat counts as minimums.",
   recordsFrom: 'May 2023',
   shops: [
     { id: 'baro', name: "Baro Ki'Teer", blurb: 'Travelling trader. Visits a relay for 48 hours, usually every two weeks.', accent: '#2fb3a3', page: 'baro' },

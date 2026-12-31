@@ -25,6 +25,7 @@ export function record(h, snap) {
     if (old) { Object.assign(old, o, { first: old.first, last: t }); delete old.cut; }
     else { const n = { ...o, first: t, last: t }; for (const p of Object.keys(n)) if (n[p] == null) delete n[p]; h.offers.push(n); byId.set(k, n); added++; }
   }
+  for (const o of snap.unsure ?? []) { const k = offerId(o), old = byId.get(k); if (old && old.last === h.observedTo) { old.last = t; now.add(k); } }
   for (const o of h.offers) if (o.last === h.observedTo && !now.has(offerId(o)) && o.end > t) { o.cut = true; ended++; }
   for (const v of snap.visits ?? []) if (v.start <= t && !h.visits.some(x => x.shop === v.shop && x.start === v.start)) h.visits.push(v);
   h.observedTo = t;
