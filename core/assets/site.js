@@ -6,25 +6,36 @@ const count = ms => { const s = Math.floor(ms / 1000), d = Math.floor(s / 86400)
 // Show dates in the visitor's own time zone.
 for (const t of $$('time.dt')) t.textContent = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(t.dateTime));
 
-let due = false;
-const counters = $$('[data-count]'), lefts = $$('[data-left]'), ends = $$('[data-end]'), agos = $$('[data-ago]');
-function second() { const now = Date.now(); for (const e of counters) { const l = e.dataset.count - now; e.textContent = l > 0 ? count(l) : 'Changing now'; if (l <= 0) due = true; } }
+let due = false; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const counters = $$('[data-count]'), lefts = $$('[data-left]'), leaves = $$('[data-leaves]'), ends = $$('[data-end]'), agos = $$('[data-ago]');
+// Each countdown is a row of fixed boxes, so digits never push each other about. Only a digit that changed is touched.
+const dial = e => { const l = e.dataset.count - Date.now(); if (l <= 0) { if (!e.over) { e.textContent = 'Changing now'; e.over = due = true; } return; }
+  const t = count(l) + (calm ? '' : '.' + String(Math.floor(l / 10) % 100).padStart(2, '0'));
+  if (e.now?.length !== t.length) { e.replaceChildren(...[...t].map((c, i) => { const x = document.createElement('i'); x.textContent = c; x.className = /\d/.test(c) ? (!calm && i > t.length - 3 ? 'n cs' : 'n') : !calm && i === t.length - 3 ? 'cs' : ''; return x; })); e.now = t; return; }
+  for (let i = 0; i < t.length; i++) if (t[i] !== e.now[i]) e.children[i].firstChild.data = t[i];
+  e.now = t; };
 function minute() {
   const now = Date.now();
   for (const e of lefts) { const l = e.dataset.left - now; e.textContent = l > 0 ? (e.closest('.tile') ? words(l) + ' left' : words(l)) : 'just left'; }
+  for (const e of leaves) { const l = e.dataset.leaves - now; if (l > 0) e.textContent = `Leaves in ${words(l)}`; }
   // Never show something as on sale after its end time, even if the page is old.
   for (const e of ends) if (e.dataset.end <= now) { due = true; if (e.classList.contains('status')) { e.classList.remove('on'); e.textContent = 'This sale has just ended.'; } else if (e.classList.contains('ends')) e.textContent = 'Just ended'; else if (e.classList.contains('tile')) e.classList.add('over'); }
   for (const e of agos) { const l = now - e.dataset.ago; e.textContent = l < 9e4 ? 'just now' : words(l) + ' ago'; }
   const st = $('#stale'); st.hidden = now - checked < 3 * 36e5;
   if (!st.hidden) st.textContent = `The live feed hasn't updated for ${words(now - checked)}. This is the last list we could confirm, so some items may have changed.`;
 }
-second(); minute(); if (counters.length) setInterval(second, 1000); setInterval(minute, 30e3);
+for (const e of counters) dial(e);
+// The hundredths run only while a countdown is on screen, so they cost nothing further down the page.
+if (calm) setInterval(() => counters.forEach(dial), 1000);
+else { const near = new Set(); let run = 0; const spin = () => { near.forEach(dial); run = near.size ? requestAnimationFrame(spin) : 0; };
+  const eye = new IntersectionObserver(es => { for (const e of es) e.isIntersecting ? near.add(e.target) : near.delete(e.target); run ||= requestAnimationFrame(spin); }); counters.forEach(e => eye.observe(e)); setInterval(() => counters.forEach(e => e.dataset.count <= Date.now() && dial(e)), 1000); }
+minute(); setInterval(minute, 30e3);
 // When something has changed, load the fresh page as soon as it exists.
 setInterval(async () => { if (document.hidden || !(due || Date.now() - checked > 45 * 6e4) || document.activeElement?.matches('input,select')) return; try { const v = await (await fetch('/version.json', { cache: 'no-store' })).json(); if (v.checked > checked) location.reload(); } catch {} }, 60e3);
 
 // ---------- Motion ----------
 window.fxReady = true;
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches, native = CSS.supports('animation-timeline: view()');
+const still = calm, native = CSS.supports('animation-timeline: view()');
 // Pictures fade in once they have arrived, instead of popping.
 document.addEventListener('load', e => e.target.tagName === 'IMG' && e.target.classList.add('ok'), true);
 document.addEventListener('error', e => e.target.tagName === 'IMG' && e.target.classList.add('ok'), true);
@@ -61,20 +72,16 @@ if (!still && matchMedia('(hover: hover)').matches) {
   }, { passive: true });
   document.documentElement.addEventListener('pointerleave', drop);
 }
-// The tab for the section on screen lights up, and the backdrop takes its colour.
-const tabs = new Map($$('.jump a').map(a => [a.hash.slice(1), a])), lights = [0, 1].map(() => document.body.appendChild(Object.assign(document.createElement('div'), { className: 'glow' })));
-let lit = 0, shade = '';
-// Two backdrops take turns, so the colour cross-fades without redrawing the page.
-const glow = c => { c = c?.trim(); if (!c || c === shade) return; shade = c; lights[lit].classList.remove('on'); lit ^= 1; lights[lit].style.setProperty('--g', c); lights[lit].classList.add('on'); };
+// The tab for the section on screen lights up.
+const tabs = new Map($$('.jump a').map(a => [a.hash.slice(1), a]));
 if (tabs.size) {
   const strip = $('.jump .wrap'); let here;
   const spy = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) {
-    glow(getComputedStyle(e.target).getPropertyValue('--c')); const a = tabs.get(e.target.id.replace(/-\d+$/, '')); if (!a || a === here) continue;
+    const a = tabs.get(e.target.id.replace(/-\d+$/, '')); if (!a || a === here) continue;
     here?.classList.remove('here'); here?.removeAttribute('aria-current'); here = a; a.classList.add('here'); a.setAttribute('aria-current', 'true'); strip.scrollTo({ left: a.offsetLeft - strip.offsetLeft - 40, behavior: still ? 'auto' : 'smooth' });
   } }, { rootMargin: '-38% 0px -60% 0px' });
   $$('section[id]').forEach(s => spy.observe(s));
-  if (!still) glow(tabs.values().next().value.style.getPropertyValue('--c'));
-} else { const c = $('.item') || $('[style*="--c"]'); if (c) glow(getComputedStyle(c).getPropertyValue('--c')); }
+}
 // Opening an item grows its card into the full page, and shrinks it again on the way back.
 const name = (a, on) => { if (a) a.style.viewTransitionName = on ? 'card' : ''; };
 document.addEventListener('click', e => { const a = e.target.closest?.('.tile>a'); if (a && !e.metaKey && !e.ctrlKey && !$('.hero')) { $$('.tile>a').forEach(x => name(x)); name(a, true); } });
@@ -94,7 +101,7 @@ async function suggest() {
   let d; try { d = await load(); } catch { hits.replaceChildren(el('li', 'nil', 'Search could not load. Check your connection.')); hits.hidden = false; return; }
   if (v !== q.value.trim()) return;
   const r = match(d.items, v).slice(0, 7); sel = -1;
-  hits.replaceChildren(...(r.length ? r.map((i, n) => { const li = el('li'), a = el('a'), t = el('span', '', i[0]); li.role = 'option'; li.id = 'hit' + n; a.href = `/item/${i[1]}/`; a.tabIndex = -1; t.append(el('small', '', `${i[2]}. ${when(i)}`)); a.append(photo(i), t); li.append(a); return li; }) : [el('li', 'nil', `Nothing called "${v}" has been on sale in our records.`)]));
+  hits.replaceChildren(...(r.length ? r.map((i, n) => { const li = el('li'), a = el('a'), t = el('span', '', i[0]); li.role = 'option'; li.id = 'hit' + n; a.href = `/item/${i[1]}/`; a.tabIndex = -1; t.append(el('small', '', [i[2], when(i)].filter(Boolean).join('. '))); a.append(photo(i), t); li.append(a); return li; }) : [el('li', 'nil', `Nothing called "${v}" has been on sale in our records.`)]));
   hits.hidden = false; q.setAttribute('aria-expanded', 'true');
 }
 q.addEventListener('focus', () => { load().catch(() => {}); if (q.value) suggest(); }); q.addEventListener('input', suggest);
@@ -109,17 +116,17 @@ const paint = () => { for (const b of $$('[data-s]')) { const on = mine.has(b.da
 const layers = art => { const b = el('span', 'body'); b.append(el('span', 'foil'), art); return [el('span', 'halo'), b]; };
 const starFor = i => { const b = el('button', 'star'); b.dataset.s = i[1]; b.setAttribute('aria-label', 'Watch ' + i[0]); b.setAttribute('aria-pressed', mine.has(i[1])); return b; };
 async function tally() {
-  const badge = $('.mine b'); if (!mine.size) { badge.hidden = true; if ($('#wl')) showList([]); return; }
+  const badge = $('.mine b'); if (!mine.size) { badge.hidden = true; if ($('#wl')) { showList([]); load().then(d => { const now = Date.now(), l = d.items.filter(i => i[5] > now && i[3]).sort((a, b) => (b[2] === 'Warframe') - (a[2] === 'Warframe') || b[4] - a[4]).slice(0, 6); if (!mine.size) showList([], d, l); }).catch(() => {}); } return; }
   let d; try { d = await load(); } catch { return; }
   const list = d.items.filter(i => mine.has(i[1])), on = list.filter(i => i[5] > Date.now());
   badge.hidden = !on.length; badge.textContent = on.length; $('.mine').setAttribute('aria-label', `Your watchlist, ${on.length} in store now`);
   if ($('#wl')) showList(list, d);
 }
-function showList(list, d) {
+function showList(list, d, ideas = []) {
   const now = Date.now(), on = list.filter(i => i[5] > now), off = list.filter(i => i[5] <= now).sort((a, b) => b[4] - a[4]), shops = new Map(d?.shops.map(s => [s[0], s[2]]));
   $('#wl-note').textContent = list.length ? `${on.length} of ${list.length} in store now.` : 'Nothing here yet. Tap the star on an item to follow it, and this page will show when it is back and for how much.';
-  const group = (h, l) => { if (!l.length) return []; const g = el('ul', 'grid'); g.append(...l.map(i => { const li = el('li', 'tile'), a = el('a', 'card'), art = el('span', 'art'), t = el('span', 'txt'), cost = el('span', 'cost'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); for (const [n, c] of i[9] || []) cost.append(el('span', 'p c-' + c, `${n.toLocaleString('en-GB')} ${n === 1 ? d.money[c].replace(/s$/, '') : d.money[c]}`)); if (!i[9]) cost.textContent = 'Price not published'; t.append(el('span', 'type', i[2]), el('strong', '', i[0]), cost, el('span', 'seen', i[5] > now ? words(i[5] - now) + ' left' : `Last sold ${words(now - i[4])} ago`)); a.append(...layers(art), t); li.append(a, starFor(i)); return li; })); return [el('h2', '', h), g]; };
-  $('#wl').replaceChildren(...group('In store now', on), ...group('Waiting for', off));
+  const group = (h, l) => { if (!l.length) return []; const g = el('ul', 'grid'); g.append(...l.map(i => { const li = el('li', 'tile'), a = el('a', 'card'), art = el('span', 'art'), t = el('span', 'txt'), cost = el('span', 'cost'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); for (const [n, c] of i[9] || []) cost.append(el('span', 'p c-' + c, `${n.toLocaleString('en-GB')} ${n === 1 ? d.money[c].replace(/s$/, '') : d.money[c]}`)); if (!i[9]) cost.textContent = 'Price not published'; t.append(el('strong', '', i[0]), cost, el('span', 'type', i[0].toLowerCase().includes(i[2].toLowerCase()) ? '' : i[2]), el('span', 'seen', i[5] > now ? words(i[5] - now) + ' left' : `Last sold ${words(now - i[4])} ago`)); a.append(...layers(art), t); li.append(a, starFor(i)); return li; })); return [el('h2', '', h), g]; };
+  $('#wl').replaceChildren(...group('In store now', on), ...group('Waiting for', off), ...group('On sale now, if you need a start', ideas));
 }
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-s]'); if (!b) return; const k = b.dataset.s; mine.has(k) ? mine.delete(k) : mine.add(k); try { localStorage.setItem(KEY, JSON.stringify([...mine])); } catch {} paint(); tally(); });
 addEventListener('storage', e => { if (e.key === KEY) { mine = new Set(JSON.parse(e.newValue) ?? []); paint(); tally(); } });
@@ -139,7 +146,7 @@ const form = $('#filters');
 if (form) {
   const P = new URLSearchParams(location.search); for (const f of form.elements) if (f.name && P.get(f.name)) f.value = P.get(f.name);
   let list = [], shown = 0, shops, started = false;
-  const card = i => { const li = el('li', 'tile'), a = el('a'), art = el('span', 'art'), t = el('span', 'txt'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); else { const n = el('span', 'nopic', i[2]); n.append(el('small', '', 'No picture available')); art.append(n); } a.className = 'card'; t.append(el('span', 'type', i[2]), el('strong', '', i[0]), el('span', 'cost when', when(i)), el('span', 'seen', `Seen ${i[6]} time${i[6] === 1 ? '' : 's'}`)); a.append(...layers(art), t); li.append(a, starFor(i)); return li; };
+  const card = i => { const li = el('li', 'tile'), a = el('a'), art = el('span', 'art'), t = el('span', 'txt'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); else { const n = el('span', 'nopic', i[2] || 'Item'); n.append(el('small', '', 'No picture available')); art.append(n); } a.className = 'card'; t.append(el('strong', '', i[0]), el('span', 'cost', when(i)), el('span', 'type', [i[2], i[6] === 1 ? 'seen once' : `seen ${i[6]} times`].filter(Boolean).join(', '))); a.append(...layers(art), t); li.append(a, starFor(i)); return li; };
   const more = calm => { const c = list.slice(shown, shown += 48).map(card); arrive(c, calm === true); $('#results').append(...c); $('#more').hidden = shown >= list.length; };
   const run = async () => {
     let d; try { d = await load(); } catch { $('#count').textContent = 'The item list could not load. Check your connection and refresh.'; return; }

@@ -126,3 +126,17 @@ test('price facts compare like with like and stay silent without enough data', a
   const m = monthly([o(33, 1), o(34, 1, 'aya', 'b')], 10 * D, 70 * D);
   assert.deepEqual(m.map(x => x.total), [2]);
 });
+
+test('the calendar, feed and open data are valid and never invent a visit', async () => {
+  const os = await import('node:os'), out = await fs.mkdtemp(path.join(os.tmpdir(), 'follow-'));
+  const { buildGame } = await import('../core/build.js'); await buildGame('warframe', { out });
+  const ics = await fs.readFile(path.join(out, 'baro.ics'), 'utf8'), state = JSON.parse(await fs.readFile('games/warframe/data/state.json', 'utf8'));
+  assert.ok(ics.startsWith('BEGIN:VCALENDAR\r\n') && ics.endsWith('END:VCALENDAR\r\n'));
+  assert.ok(ics.split('\r\n').every(l => Buffer.byteLength(l) <= 75));
+  const starts = [...ics.matchAll(/DTSTART:(\d{8}T\d{6}Z)/g)].map(m => m[1]), next = state.snapshot.next?.baro?.start;
+  const stamp = t => new Date(t).toISOString().replace(/[-:]|\.\d+/g, '');
+  assert.ok(starts.every(t => t <= stamp(Date.now()) || t === stamp(next)));
+  const feed = await fs.readFile(path.join(out, 'feed.xml'), 'utf8'); assert.equal(feed.match(/<entry>/g).length, feed.match(/<\/entry>/g).length);
+  const store = JSON.parse(await fs.readFile(path.join(out, 'store.json'), 'utf8')); assert.ok(store.items.every(i => i.name && i.seller && i.until));
+  await fs.rm(out, { recursive: true });
+});

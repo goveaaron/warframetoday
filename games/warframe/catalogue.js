@@ -20,6 +20,16 @@ function typeOf(file, k, e, name = '') {
   return r.find(([x]) => x.test(k))?.[1] ?? 'Item';
 }
 
+// Players' own words for things the export files only as odds and ends. No match means no label, never a vague one.
+export function retype(k, { type, name }) {
+  if (/JetPack/.test(k) && type === 'Warframe') return 'Archwing';
+  if (/\/(NechroTech|ThanoTech)$/.test(k)) return 'Necramech';
+  if (type === 'Armour') return 'Armor';
+  if (type !== 'Item') return type;
+  const r = [[/SongItem/, 'Login music'], [/Diorama/, 'Vignette'], [/Wallpaper/, 'Stencil'], [/PhotoboothTile/, 'Captura scene'], [/Upgrades\/Focus\//, 'Focus lens'], [/KubrowPetPattern/, 'Fur pattern'], [/CustomUI/, 'Interface'], [/NotePacks/, 'Instrument'], [/\/Research\/|Orokin(Catalyst|Reactor)|\/Forma$|UtilityUnlocker/, 'Resource'], [/KubrowEgg|CatbrowGenetic/, 'Companion']];
+  return r.find(([x]) => x.test(k))?.[1] ?? '';
+}
+
 export async function refreshCatalogue(keys) {
   const names = Object.keys(FILES), data = {};
   await pool([...names, 'dict', 'Images'], 5, async n => { data[n] = await getJson(BASE + (n === 'dict' ? 'dict.en.json' : `Export${n}.json`), { timeout: 60e3 }); });

@@ -25,5 +25,11 @@ You run this site for an owner who is not technical and does not want to be the 
 
 - Warframe's content policy (https://www.warframe.com/en/contentpolicy) allows passive ads that don't block content. It does not allow charging for access, so never add a paywall.
 
+## Look and wording
+- Direction: a trader's ledger. Warm black, bone text, thin gold rules, cut corners. Item pictures are the only bright thing. Gold means time, price or something to press.
+- Never bring back: rounded cards, glows, rainbow gradients, coloured dots before labels, filler such as "First time on record".
+- Edit the rule that exists in site.css. Do not add overrides at the end; stacked overrides caused the hover flicker.
+- No predicted return dates. State what the record shows.
+
 ## Checkpoint: 31 March 2027
 Tell the owner plainly whether to continue. Under about 1,000 visits a month and not rising: recommend stopping work on it and leaving it running by itself.

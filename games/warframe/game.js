@@ -1,6 +1,6 @@
 // Everything specific to Warframe lives in this folder. To add a game, copy the shape of this file.
 import { fetchSnapshot, validate } from './feed.js';
-import { refreshCatalogue } from './catalogue.js';
+import { refreshCatalogue, retype } from './catalogue.js';
 
 export default {
   id: 'warframe',
@@ -18,11 +18,11 @@ export default {
   // Order and shades checked so neighbouring colours stay distinct, including for colour-blind visitors.
   chart: { sales: '#e0566f', baro: '#2fa394', darvo: '#d9692a', market: '#7c74e0', prime: '#b98a25' },
   shops: [
-    { id: 'baro', name: "Baro Ki'Teer", blurb: 'Travelling trader. Visits a relay for 48 hours, usually every two weeks.', accent: '#2fb3a3', page: 'baro' },
-    { id: 'darvo', name: "Darvo's deal", blurb: 'One item, limited stock.', accent: '#ee7a35', small: true },
-    { id: 'sales', name: 'Market sales', blurb: 'Short discounts on regular Market items.', accent: '#e0566f', small: true },
-    { id: 'prime', name: 'Prime Resurgence', blurb: "Varzia's rotating Prime gear in Maroo's Bazaar, Mars.", accent: '#dba63a', page: 'prime-resurgence' },
-    { id: 'market', name: 'Limited-time Market items', blurb: 'Seasonal and event items that leave on a set date.', accent: '#7c74e0' },
+    { id: 'baro', name: "Baro Ki'Teer", via: "from Baro Ki'Teer", blurb: 'Travelling Void Trader. Usually lands at a relay every two weeks and stays 48 hours.', accent: '#2fb3a3', page: 'baro', calendar: true },
+    { id: 'darvo', name: "Darvo's deal", via: "as Darvo's daily deal", ends: 'changes in', blurb: 'One item a day, limited stock.', accent: '#ee7a35', small: true },
+    { id: 'sales', name: 'Market sales', via: 'in a Market sale', blurb: 'Short discounts on regular Market items.', accent: '#e0566f', small: true },
+    { id: 'prime', name: 'Prime Resurgence', via: 'from Varzia', ends: 'rotates in', blurb: "Varzia's vaulted Prime gear and relics, in Maroo's Bazaar on Mars.", accent: '#dba63a', page: 'prime-resurgence' },
+    { id: 'market', name: 'Limited-time Market items', via: 'as a limited-time Market item', blurb: 'Seasonal and event items that leave on a set date.', accent: '#7c74e0' },
   ],
   currencies: {
     platinum: { name: 'Platinum', short: 'platinum' }, ducats: { name: 'Ducats', short: 'ducats' },
@@ -31,13 +31,13 @@ export default {
   help: [
     ['Platinum', 'The premium currency. Bought with real money or earned by trading with other players.'],
     ['Credits', 'The everyday currency you earn by playing.'],
-    ['Ducats', "Used only by Baro Ki'Teer. You get them by handing in spare Prime parts at a relay kiosk."],
-    ['Aya', 'Earned in missions and spent on relics at Prime Resurgence.'],
+    ['Ducats', "Used only by Baro Ki'Teer. You get them by handing in spare Prime parts at a relay's Ducat Kiosk."],
+    ['Aya', 'Earned in missions and bounties. Buys Void Relics and some cosmetics from Varzia.'],
     ['Regal Aya', 'Bought with real money and spent on ready-made Prime gear at Prime Resurgence.'],
   ],
   // Paste your ad network's code here once you are approved. Empty = nothing is shown.
   ads: { head: '', store: '', item: '' },
   // Names a past stock window, e.g. "Sevagoth Prime, Hydroid Prime".
-  windowTitle: (shop, items) => (shop === 'prime' ? items.filter(i => i.type === 'Warframe').map(i => i.name).join(', ') : ''),
-  fetchSnapshot, validate, refreshCatalogue,
+  windowTitle: (shop, items) => (shop === 'prime' ? (l => (l.length > 5 ? `${l.slice(0, 4).join(', ')} and ${l.length - 4} more` : l.join(', ')))(items.filter(i => i.type === 'Warframe').map(i => i.name)) : ''),
+  fetchSnapshot, validate, refreshCatalogue, retype,
 };

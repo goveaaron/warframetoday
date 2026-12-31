@@ -36,7 +36,7 @@ for (const id of await gameIds()) {
     for (const path of ['/', '/items/', '/prices/', ...game.shops.filter(s => s.page).map(s => `/${s.page}/`)]) {
       const r = await page.goto(base + path, { waitUntil: 'networkidle' });
       if (r.status() !== 200) { say(`${name}: ${path} answered ${r.status()}`); continue; }
-      const f = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, tiles: document.querySelectorAll('.tile').length, broken: [...document.images].filter(i => i.complete && !i.naturalWidth).length, cut: [...document.querySelectorAll('.tile .txt')].filter(t => t.offsetHeight > t.parentElement.offsetHeight * 0.85).length, flat: [...document.querySelectorAll('.tile')].filter(t => t.offsetHeight && t.offsetHeight < 120).length, first: document.querySelector('.tile')?.getBoundingClientRect().top }));
+      const f = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, tiles: document.querySelectorAll('.tile').length, broken: [...document.images].filter(i => i.complete && !i.naturalWidth).length, cut: [...document.querySelectorAll('.tile:not(.wide) .txt')].filter(t => t.offsetHeight > t.parentElement.offsetHeight * 0.85).length, flat: [...document.querySelectorAll('.tile')].filter(t => t.offsetHeight && t.offsetHeight < 120).length, first: document.querySelector('.tile')?.getBoundingClientRect().top }));
       if (f.over > 0) say(`${name}: ${path} scrolls sideways by ${f.over}px`);
       if (f.broken) say(`${name}: ${path} has ${f.broken} broken pictures`);
       if (f.cut) say(`${name}: ${path} has ${f.cut} tiles where the text hides the picture`);
