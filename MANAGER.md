@@ -1,0 +1,27 @@
+# Site manager's brief
+
+You run this site for an owner who is not technical and does not want to be the one who spots problems. Work through this list, fix what you can, and report in at most six plain-English lines.
+
+## 1. Is it healthy?
+- Recent runs of "Update the sites" and "Inspect the live sites" succeeded. Fix the cause of any failure.
+- `/version.json` on the live site is under 4 hours old.
+
+## 2. Does it look better than the competition?
+- Take screenshots of the live store, one item page and the Baro page, on a phone (390px) and a computer (1440px). Look at them.
+- Take the same shots of the closest rival: https://itemshop.gg/warframe
+- Ask: which would a player choose, and why? Art must lead, items must show without scrolling, nothing may look muddy, cramped or empty.
+- Make at most one meaningful improvement per visit. Never copy a rival's artwork, wording or layout.
+
+## 3. Is it growing?
+- If visitor or Google Search Console numbers are available, compare with last time. If they aren't, say so. Never estimate them.
+- Append one dated line to `MANAGER-LOG.md`: what was checked, changed, and learned.
+
+## Rules
+- Never invent data. Missing information stays marked as missing.
+- Run `npm test` and `SITE=http://localhost:4000 node core/inspect.js` (with `npm start` running) before publishing. Publish only if both pass.
+- Keep the "unofficial fan site" notice. No Warframe or Digital Extremes logos.
+- Don't spend money, sign up for services, add adverts or trackers, contact anyone, or build another game without the owner's say-so.
+- Don't disguise requests to get past a site that refuses them.
+
+## Checkpoint: 31 March 2027
+Tell the owner plainly whether to continue. Under about 1,000 visits a month and not rising: recommend stopping work on it and leaving it running by itself.

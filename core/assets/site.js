@@ -13,7 +13,7 @@ function minute() {
   const now = Date.now();
   for (const e of lefts) { const l = e.dataset.left - now; e.textContent = l > 0 ? (e.closest('.tile') ? words(l) + ' left' : words(l)) : 'just left'; }
   // Never show something as on sale after its end time, even if the page is old.
-  for (const e of ends) if (e.dataset.end <= now) { due = true; if (e.classList.contains('status')) { e.classList.remove('on'); e.textContent = 'This sale has just ended.'; } else if (e.classList.contains('deal')) e.hidden = true; else if (e.classList.contains('tile')) e.classList.add('over'); }
+  for (const e of ends) if (e.dataset.end <= now) { due = true; if (e.classList.contains('status')) { e.classList.remove('on'); e.textContent = 'This sale has just ended.'; } else if (e.classList.contains('ends')) e.textContent = 'Just ended'; else if (e.classList.contains('tile')) e.classList.add('over'); }
   for (const e of agos) { const l = now - e.dataset.ago; e.textContent = l < 9e4 ? 'just now' : words(l) + ' ago'; }
   const st = $('#stale'); st.hidden = now - checked < 3 * 36e5;
   if (!st.hidden) st.textContent = `The live feed hasn't updated for ${words(now - checked)}. This is the last list we could confirm, so some items may have changed.`;
@@ -49,7 +49,7 @@ const form = $('#filters');
 if (form) {
   const P = new URLSearchParams(location.search); for (const f of form.elements) if (f.name && P.get(f.name)) f.value = P.get(f.name);
   let list = [], shown = 0, shops;
-  const card = i => { const li = el('li', 'tile'), a = el('a'), art = el('span', 'art'), t = el('span', 'txt'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); else { const n = el('span', 'nopic', i[2]); n.append(el('small', '', 'No picture available')); art.append(n); } t.append(el('strong', '', i[0]), el('span', 'type', i[2]), el('span', 'cost when', when(i)), el('span', 'seen keep', `Seen ${i[6]} time${i[6] === 1 ? '' : 's'}`)); a.append(art, t); li.append(a); return li; };
+  const card = i => { const li = el('li', 'tile'), a = el('a'), art = el('span', 'art'), t = el('span', 'txt'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); else { const n = el('span', 'nopic', i[2]); n.append(el('small', '', 'No picture available')); art.append(n); } t.append(el('span', 'type', i[2]), el('strong', '', i[0]), el('span', 'cost when', when(i)), el('span', 'seen', `Seen ${i[6]} time${i[6] === 1 ? '' : 's'}`)); a.append(art, t); li.append(a); return li; };
   const more = () => { $('#results').append(...list.slice(shown, shown += 48).map(card)); $('#more').hidden = shown >= list.length; };
   const run = async () => {
     let d; try { d = await load(); } catch { $('#count').textContent = 'The item list could not load. Check your connection and refresh.'; return; }

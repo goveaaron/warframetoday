@@ -9,11 +9,13 @@ export async function syncImages(id, catalogue, { log = false } = {}) {
   const dir = path.join(gameDir(id), 'images'); await fs.mkdir(dir, { recursive: true });
   const have = new Set(await fs.readdir(dir));
   const need = [...new Set(Object.values(catalogue).flatMap(c => [c.image, ...(c.contents ?? []).map(x => x.image)]).filter(Boolean))].filter(u => !have.has(imageName(u)));
+  // Warframes are shown large, so keep those sharper.
+  const large = new Set(Object.values(catalogue).filter(c => c.type === 'Warframe').map(c => c.image));
   let done = 0, failed = 0;
   await pool(need, 10, async url => {
     try {
       const buf = Buffer.from(await (await fetchRetry(url)).arrayBuffer());
-      await sharp(buf).resize(288, 288, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 74 }).toFile(path.join(dir, imageName(url)));
+      await sharp(buf).resize(large.has(url) ? 512 : 288, large.has(url) ? 512 : 288, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 74 }).toFile(path.join(dir, imageName(url)));
     } catch { failed++; }
     if (log && ++done % 250 === 0) console.log(`  ${done} of ${need.length} pictures`);
   });

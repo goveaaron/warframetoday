@@ -28,7 +28,7 @@ export async function buildGame(id, { out = path.join(ROOT, 'dist', id), now = D
   const pic = url => { const n = url && imageName(url); return n && files.has(n) ? `/img/${n}` : null; };
   const imgOf = c => pic(c.image) ?? (c.contents ?? []).map(x => pic(x.image)).find(Boolean) ?? null;
   const nameOf = k => cat[k]?.name ?? 'Unidentified item';
-  const price = p => (p?.length ? p.map(([a, c]) => `<span class="p">${a.toLocaleString('en-GB')} ${esc(game.currencies[c].short.replace(/s$/, a === 1 ? '' : 's'))}</span>`).join(' ') : '<span class="p none">Price not published</span>');
+  const price = p => (p?.length ? p.map(([a, c]) => `<span class="p c-${c}">${a.toLocaleString('en-GB')} ${esc(game.currencies[c].short.replace(/s$/, a === 1 ? '' : 's'))}</span>`).join(' ') : '<span class="p none">Price not published</span>');
 
   // Group everything we know by item.
   const items = new Map();
@@ -40,24 +40,29 @@ export async function buildGame(id, { out = path.join(ROOT, 'dist', id), now = D
   const known = [...info.values()].filter(i => i.c.name);
   const url = k => (cat[k]?.name && items.has(k) ? `/item/${cat[k].slug}/` : null);
 
-  const picture = (c, eager) => { const s = imgOf(c); return s ? `<img src="${s}" alt="" width="288" height="288"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async">` : `<span class="nopic">${esc((c.type ?? '?'))}<small>No picture available</small></span>`; };
-  function tile(o, { eager, when = 'left', col } = {}) {
+  // A bundle without its own picture shows up to three of the things inside it.
+  const partsOf = c => (pic(c.image) || !c.contents ? [] : [...new Set(c.contents.filter(x => !/glyph|booster/i.test(x.name)).map(x => pic(x.image)).filter(Boolean))].slice(0, 3));
+  const one = (s, eager) => `<img src="${s}" alt="" width="288" height="288"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async">`;
+  const picture = (c, eager) => { const m = partsOf(c); if (m.length > 1) return `<span class="multi m${m.length}">${m.map(s => one(s, eager)).join('')}</span>`; const s = imgOf(c); return s ? one(s, eager) : `<span class="nopic">${esc((c.type ?? '?'))}<small>No picture available</small></span>`; };
+  const month = t => new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(t).replace('Sept', 'Sep');
+  function tile(o, { eager, when = 'left', sameEnd, big } = {}) {
     const i = info.get(o.item), c = cat[o.item] ?? {}, u = url(o.item);
     const before = i?.a.find(x => x.start < o.start - 1);
-    const foot = when === 'left' ? `<span class="left">${left(o.end)}</span>` : '';
-    const stock = when === 'left' && o.stock ? `<span class="seen keep">${Math.max(0, o.stock - (o.sold ?? 0))} of ${o.stock} left at last check</span>` : '';
-    const seen = when === 'standing' ? '' : before ? `Before this: ${day(before.end)}` : 'First time in our records';
-    return `<li class="tile"${col ? ` style="--c:${col}"` : ''}${when === 'left' ? ` data-end="${o.end}"` : ''}>${u ? `<a href="${u}">` : '<div>'}<span class="art">${picture(c, eager)}${o.off ? `<b class="off">${o.off}% off</b>` : ''}</span><span class="txt"><strong>${esc(nameOf(o.item))}</strong><span class="type">${esc(c.type ?? '')}</span><span class="cost">${price(o.price)}${o.was ? ` <s>${o.was}</s>` : ''}</span>${foot}${stock}<span class="seen">${seen}</span></span>${u ? '</a>' : '</div>'}</li>`;
+    const bits = [];
+    if (when === 'left' && !sameEnd) bits.push(`<b>${left(o.end)}</b>`);
+    if (when === 'left' && o.stock) bits.push(`${Math.max(0, o.stock - (o.sold ?? 0))} of ${o.stock} in stock`);
+    if (when !== 'standing') bits.push(before ? `Last here ${month(before.end)}` : 'First time on record');
+    return `<li class="tile${big ? ' big' : ''}"${when === 'left' ? ` data-end="${o.end}"` : ''}>${u ? `<a href="${u}">` : '<div>'}<span class="art">${picture(c, eager)}</span>${o.off ? `<b class="off">-${o.off}%</b>` : ''}<span class="txt"><span class="type">${esc(c.type ?? '')}</span><strong>${esc(nameOf(o.item))}</strong><span class="cost">${price(o.price)}${o.was ? ` <s>${o.was}</s>` : ''}</span>${bits.length ? `<span class="seen">${bits.join('<i></i>')}</span>` : ''}</span>${u ? '</a>' : '</div>'}</li>`;
   }
-  const grid = (list, opt) => `<ul class="grid">${list.map((o, n) => tile(o, { ...opt, eager: opt?.eager && n < 6 })).join('')}</ul>`;
+  const grid = (list, opt) => `<ul class="grid">${list.map((o, n) => tile(o, { ...opt, big: n < (opt?.lead ?? 0), eager: opt?.eager && n < 6 })).join('')}</ul>`;
 
   const pages = [];
   function page(p, { title, desc, body, cls = '', index = true, image }) {
     pages.push({ p, index });
     const nav = [['/', 'Store'], ['/items/', 'All items'], ...game.shops.filter(s => s.page).map(s => [`/${s.page}/`, s.name])];
-    const html = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${game.siteUrl}${p}">${index ? '' : '<meta name="robots" content="noindex">'}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:site_name" content="${esc(game.siteName)}">${image ? `<meta property="og:image" content="${game.siteUrl}${image}">` : ''}<meta name="theme-color" content="#123a43"><link rel="icon" href="/icon.svg"><link rel="preload" href="/saira.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/site.css?${cssV}"><script src="/site.js?${cssV}" defer></script>${game.ads.head}</head>
+    const html = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${game.siteUrl}${p}">${index ? '' : '<meta name="robots" content="noindex">'}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:site_name" content="${esc(game.siteName)}">${image ? `<meta property="og:image" content="${game.siteUrl}${image}">` : ''}<meta name="theme-color" content="#131417"><link rel="icon" href="/icon.svg"><link rel="preload" href="/saira.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/site.css?${cssV}"><script src="/site.js?${cssV}" defer></script>${game.ads.head}</head>
 <body class="${cls}" data-checked="${state.lastGood}"><a class="skip" href="#main">Skip to content</a>
-<header><div class="wrap bar"><a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#f3f7f5"/><path d="M16 16V5a11 11 0 1 1-9.5 5.5z" fill="#123a43"/></svg>${esc(game.siteName)}</a>
+<header><div class="wrap bar"><a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#f3f7f5"/><path d="M16 16V5a11 11 0 1 1-9.5 5.5z" fill="#131417"/></svg>${esc(game.siteName)}</a>
 <form class="find" action="/items/" role="search"><label class="vh" for="q">Search every item</label><input id="q" name="q" type="search" placeholder="Search ${known.length.toLocaleString('en-GB')} items" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"><ul id="hits" role="listbox" hidden></ul></form>
 <nav aria-label="Main">${nav.map(([h, n]) => `<a href="${h}"${h === p ? ' aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav></div></header>
 <div id="stale" class="stale" role="status" hidden></div>
@@ -79,37 +84,44 @@ export async function buildGame(id, { out = path.join(ROOT, 'dist', id), now = D
   }
   events.sort((a, b) => a.t - b.t);
   const clock = e => `<a class="clock" href="#${e.s.id}" style="--c:${e.s.accent}"><span>${esc(e.s.name)} ${e.label}</span><b data-count="${e.t}">${day(e.t)}</b><small>${time(e.t, 'dt')}${e.place ? `, ${esc(e.place)}` : ''}</small></a>`;
-  const section = s => {
-    const list = byShop.get(s.id) ?? [], n = next[s.id];
-    const head = extra => `<div class="sh"><h2>${esc(s.name)}</h2><p>${esc(s.blurb)}</p>${extra ?? ''}</div>`;
-    const more = s.page ? `<a class="more" href="/${s.page}/">All past stock</a>` : '';
-    let body;
-    if (!list.length) {
-      const lastStart = Math.max(0, ...history.offers.filter(o => o.shop === s.id && o.end <= now).map(o => o.start));
-      if (!n && !lastStart) return { html: '' };
-      const last = history.offers.filter(o => o.shop === s.id && o.start === lastStart);
-      body = `<div class="away"><p class="big">${n?.start > now ? `Not here yet. Arrives in <b data-count="${n.start}">${day(n.start)}</b>` : 'Nothing on sale right now.'}</p><p>${n?.start > now ? `${time(n.start, 'dt')}${n.place ? ` at ${esc(n.place)}` : ''}. His stock isn't announced in advance, so it appears here once he lands.`.replace("His stock isn't", "The stock isn't").replace('once he lands', 'on arrival') : ''}</p>${last.length && s.page ? `<h3>Last time, ${day(lastStart)}</h3>${grid(last.slice(0, 6), { when: 'past' })}<a class="more" href="/${s.page}/${iso(lastStart).slice(0, 10)}/">See all ${last.length} items from that visit</a>` : ''}</div>`;
-    } else {
-      // Split by leaving date when one seller's items leave at different times.
-      const groups = [...Map.groupBy(list.sort((a, b) => a.end - b.end), o => o.end)];
-      const split = s.id === 'market' && groups.length > 1;
-      body = split ? groups.map(([t, g]) => `<h3 data-end="${t}">Leaves in <span data-left="${t}">${day(t)}</span> <small>${plural(g.length, 'item')}</small></h3>${big(g)}`).join('') : big(list, true);
-    }
-    return { small: s.small && list.length && list.length <= 6, n: list.length, html: s.small && list.length <= 6 ? `<section id="${s.id}" style="--c:${s.accent};--n:${list.length}">${head(more)}${body}</section>` : `<section id="${s.id}" class="shop" style="--c:${s.accent}"><div class="wrap">${head(more)}${body}</div></section>` };
-  };
-  // Long groups fold after 24 tiles so the page stays easy to scan.
-  const big = (g, eager) => (g.length <= 30 ? grid(g, { eager }) : `${grid(g.slice(0, 24))}<details><summary>Show ${g.length - 24} more</summary>${grid(g.slice(24))}</details>`);
+  // Best-looking things first: whole Warframes, then packs, then the rest.
+  const rank = o => { const t = cat[o.item]?.type; return t === 'Warframe' ? 0 : t === 'Bundle' ? 1 : /weapon|Companion/i.test(t) ? 2 : /Skin|Syandana|Armour|Ephemera/.test(t) ? 3 : /Glyph|Relic|Item/.test(t) ? 5 : 4; };
   const cheap = live.filter(o => o.price?.length === 1 && o.price[0][1] === 'credits' && o.price[0][0] === 1);
-  // Small sellers next to each other share one row.
-  const sections = os => { let out = '', row = []; const flush = () => { if (row.length) out += `<div class="shop"><div class="wrap row">${row.join('')}</div></div>`; row = []; }; for (const s of os) { const r = section(s); if (r.small) row.push(r.html); else { flush(); out += r.html; } } flush(); return out; };
-  const cheapEnd = cheap.length && Math.min(...cheap.map(o => o.end)), cheapSoon = cheap.filter(o => o.end === cheapEnd);
-  const deal = cheapSoon.length >= 3 && cheapEnd - now < 7 * DAY ? `<a class="deal" href="/items/?show=cheap" data-end="${cheapEnd}"><span class="pics">${cheapSoon.map(o => imgOf(cat[o.item] ?? {})).filter(Boolean).slice(0, 5).map(s => `<img src="${s}" alt="" width="72" height="72">`).join('')}</span><span><b>${cheapSoon.length} items for 1 credit each</b> Practically free, and they leave in <span data-left="${cheapEnd}">${day(cheapEnd)}</span>.</span></a>` : '';
-  const first = [...live].sort((a, b) => a.end - b.end)[0];
-  const order = [...game.shops].sort((a, b) => (byShop.has(b.id) - byShop.has(a.id)));
+  const cheapEnd = cheap.length && Math.min(...cheap.map(o => o.end)), free = cheap.filter(o => o.end === cheapEnd);
+  const blocks = [];
+  const leaves = t => ` <span class="ends" data-end="${t}">Leaves in <span data-left="${t}">${day(t)}</span></span>`;
+  const fold = (g, n, opt) => (g.length <= n + 6 ? grid(g, opt) : `${grid(g.slice(0, n), opt)}<details><summary>Show ${g.length - n} more</summary>${grid(g.slice(n), { ...opt, lead: 0, eager: false })}</details>`);
+  for (const s of game.shops) {
+    const all = byShop.get(s.id) ?? [], list = (s.id === 'market' && free.length >= 6 ? all.filter(o => !free.includes(o)) : all).sort((a, b) => rank(a) - rank(b)), n = next[s.id];
+    const more = s.page ? `<a class="more" href="/${s.page}/">Past stock</a>` : '';
+    if (list.length) {
+      const groups = s.id === 'market' ? [...Map.groupBy(list, o => o.end)].sort((a, b) => a[0] - b[0]) : [[0, list]];
+      groups.forEach(([, g], k) => { const same = new Set(g.map(o => o.end)).size === 1 && g.length > 1; blocks.push({ s, id: k ? `${s.id}-${k + 1}` : s.id, n: g.length, name: s.name, small: s.small, html: `<div class="sh"><h2>${esc(s.name)}</h2>${same ? leaves(g[0].end) : ''}<p>${esc(s.blurb)}</p>${more}</div>${fold(g, 18, { sameEnd: same, lead: s.small || g.length < 6 ? 0 : 2 })}` }); });
+    } else {
+      const lastStart = Math.max(0, ...history.offers.filter(o => o.shop === s.id && o.end <= now).map(o => o.start));
+      if (!lastStart || !s.page) continue;
+      const last = history.offers.filter(o => o.shop === s.id && o.start === lastStart).sort((a, b) => rank(a) - rank(b));
+      blocks.push({ s, id: s.id, n: 0, name: s.name, away: true, html: `<div class="sh"><h2>${esc(s.name)}</h2><p>${n?.start > now ? `Arrives in <b data-count="${n.start}">${day(n.start)}</b>${n.place ? ` at ${esc(n.place)}` : ''}. New stock is revealed on arrival.` : 'Nothing on sale right now.'}</p>${more}</div><h3>What sold last time, ${day(lastStart)}</h3>${grid(last.slice(0, 6), { when: 'past' })}<a class="btn" href="/${s.page}/${iso(lastStart).slice(0, 10)}/">See all ${last.length} items</a>` });
+    }
+  }
+  if (free.length >= 6) blocks.push({ s: { id: 'free', accent: '#e667a8' }, id: 'free', n: free.length, name: 'Only 1 credit', free: true, html: `<div class="sh"><h2>Only 1 credit each</h2>${leaves(cheapEnd)}<p>Practically free, so grab them before they go.</p></div>${fold([...free].sort((a, b) => rank(a) - rank(b)), 12, { sameEnd: true })}` });
+  const urgent = free.length >= 6 && cheapEnd - now < 2 * DAY;
+  const weight = b => (b.away ? 9 : b.s.id === 'baro' ? 0 : b.free ? (urgent ? 2 : 5) : b.s.id === 'prime' ? 1 : b.small ? 3 : 6);
+  blocks.sort((a, b) => weight(a) - weight(b));
+  let front = '', row = [], shown = 0;
+  const flush = () => { if (row.length) front += `<div class="shop"><div class="wrap row">${row.join('')}</div></div>`; row = []; };
+  for (const b of blocks) {
+    if (b.small && b.n <= 6) { row.push(`<section id="${b.id}" style="--c:${b.s.accent};--n:${b.n}">${b.html}</section>`); continue; }
+    flush(); front += `<section id="${b.id}" class="shop" style="--c:${b.s.accent}"><div class="wrap">${b.html}</div></section>`;
+    if (++shown === 1 && game.ads.store) front += `<div class="wrap ad">${game.ads.store}</div>`;
+  }
+  flush();
+  const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(now);
+  const chips = blocks.filter((b, n) => blocks.findIndex(x => x.name === b.name) === n).map(b => `<a href="#${b.id}" style="--c:${b.s.accent}">${esc(b.name)}<b>${b.away ? 'away' : blocks.filter(x => x.name === b.name).reduce((t, x) => t + x.n, 0)}</b></a>`).join('');
+  const star = (byShop.get('prime') ?? live).toSorted((a, b) => rank(a) - rank(b))[0] ?? live[0];
   await page('/', {
-    title: `${game.gameName} store today: ${game.shops.slice(0, 2).map(s => s.name).join(', ')} and more`, desc: game.description, cls: 'home', image: first && imgOf(cat[first.item] ?? {}),
-    body: `<div class="top"><div class="wrap"><div><h1>${esc(game.gameName)} store today</h1><p class="sub"><span id="n-live">${plural(live.length, 'item')}</span> on limited sale. Checked <span data-ago="${state.lastGood}">${day(state.lastGood)}</span>.</p></div><div class="clocks">${events.slice(0, 3).map(clock).join('')}</div>
-<div class="jump">${order.map(s => `<a href="#${s.id}" style="--c:${s.accent}">${esc(s.name)} <b>${byShop.get(s.id)?.length || 'away'}</b></a>`).join('')}${cheap.length ? `<a href="/items/?show=cheap" style="--c:#f3f7f5">Only 1 credit <b>${cheap.length}</b></a>` : ''}</div>${deal}</div></div>${sections(order.slice(0, 2))}${game.ads.store ? `<div class="wrap ad">${game.ads.store}</div>` : ''}${sections(order.slice(2))}`,
+    title: `${game.gameName} store today: ${game.shops.slice(0, 2).map(s => s.name).join(', ')} and more`, desc: game.description, cls: 'home', image: star && imgOf(cat[star.item] ?? {}),
+    body: `<div class="top"><div class="wrap"><div><h1>${esc(game.gameName)} store today</h1><p class="sub"><time class="today">${today}</time>. ${plural(live.length, 'limited item')}, checked <span data-ago="${state.lastGood}">${day(state.lastGood)}</span>.</p></div><div class="clocks">${events.slice(0, 3).map(clock).join('')}</div></div></div><nav class="jump" aria-label="Sellers"><div class="wrap">${chips}</div></nav>${front}`,
   });
 
   // ---------- One page per item ----------
@@ -158,7 +170,7 @@ ${inBundles.has(key) ? `<h2>Also sold inside</h2><ul class="mini">${[...inBundle
     await page(`/${s.page}/`, {
       title: `${s.name}: ${list.length ? 'current stock' : 'next visit'} and full history`, desc: `${s.name} in ${game.gameName}: ${list.length ? `everything on sale until ${day(list[0].end)}` : n ? `next visit ${day(n.start)}${n.place ? ` at ${n.place}` : ''}` : 'past stock'}, plus every past stock list we have on record.`, image: list[0] && imgOf(cat[list[0].item] ?? {}),
       body: `<div class="top"><div class="wrap"><div><h1>${esc(s.name)}</h1><p class="sub">${esc(s.blurb)}</p></div><div class="clocks one">${list.length ? clock({ s: { ...s, id: 'now' }, t: list[0].end, label: 'leaves in' }).replace(`${esc(s.name)} leaves in`, 'This stock leaves in') : n?.start > now ? clock({ s: { ...s, id: 'past' }, t: n.start, label: 'arrives in', place: n.place }) : ''}</div></div></div>
-${list.length ? `<section id="now" class="shop" style="--c:${s.accent}"><div class="wrap"><div class="sh"><h2>On sale now</h2></div>${grid(list, { eager: true })}</div></section>` : ''}
+${list.length ? `<section id="now" class="shop" style="--c:${s.accent}"><div class="wrap"><div class="sh"><h2>On sale now</h2></div>${grid(list.sort((a, b) => rank(a) - rank(b)), { eager: true, sameEnd: true, lead: 2 })}</div></section>` : ''}
 <section id="past" class="shop" style="--c:${s.accent}"><div class="wrap"><div class="sh"><h2>Past stock</h2><p>${plural(wins.length, 'stock list')} on record</p></div><ol class="visits">${wins.map(([t, o]) => `<li><a href="/${s.page}/${slug(t)}/"><b>${day(t)}</b><span>${esc(label(t, o))}</span><small>${plural(o.length, 'item')}</small></a></li>`).join('')}</ol></div></section>
 ${st.length ? `<section class="shop" style="--c:${s.accent}"><div class="wrap"><div class="sh"><h2>Always available</h2><p>These stay on sale between rotations.</p></div>${grid(st, { when: 'standing' })}</div></section>` : ''}`,
     });
@@ -166,7 +178,7 @@ ${st.length ? `<section class="shop" style="--c:${s.accent}"><div class="wrap"><
       const [t, o] = wins[w], end = Math.max(...o.map(endOf)), older = wins[w + 1], newer = wins[w - 1];
       await page(`/${s.page}/${slug(t)}/`, {
         title: `${s.name} stock, ${day(t)}`, desc: `All ${o.length} items ${s.name} sold from ${day(t)} to ${day(end)} in ${game.gameName}, with prices.`,
-        body: `<div class="top"><div class="wrap"><div><nav class="crumb"><a href="/${s.page}/">${esc(s.name)}</a></nav><h1>${day(t)} to ${day(end)}</h1><p class="sub">${esc([label(t, o), plural(o.length, 'item')].filter(Boolean).join(', '))}</p></div><p class="pager">${older ? `<a href="/${s.page}/${slug(older[0])}/">Older: ${day(older[0])}</a>` : ''}${newer ? `<a href="/${s.page}/${slug(newer[0])}/">Newer: ${day(newer[0])}</a>` : ''}</p></div></div><section class="shop" style="--c:${s.accent}"><div class="wrap">${grid(o, { when: 'past', eager: true })}</div></section>`,
+        body: `<div class="top"><div class="wrap"><div><nav class="crumb"><a href="/${s.page}/">${esc(s.name)}</a></nav><h1>${day(t)} to ${day(end)}</h1><p class="sub">${esc([label(t, o), plural(o.length, 'item')].filter(Boolean).join(', '))}</p></div><p class="pager">${older ? `<a href="/${s.page}/${slug(older[0])}/">Older: ${day(older[0])}</a>` : ''}${newer ? `<a href="/${s.page}/${slug(newer[0])}/">Newer: ${day(newer[0])}</a>` : ''}</p></div></div><section class="shop" style="--c:${s.accent}"><div class="wrap">${grid(o.toSorted((a, b) => rank(a) - rank(b)), { when: 'past', eager: true })}</div></section>`,
       });
     }
   }
