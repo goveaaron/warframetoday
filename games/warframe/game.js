@@ -13,6 +13,10 @@ export default {
   publisher: 'Digital Extremes Ltd.',
   sourceNote: "Live stock comes from Warframe's public game feed, read directly or through the community service warframestat.us. Past stock comes from daily copies of that same feed: near-daily since 10 June 2024, with gaps before that back to May 2023. Offers that came and went inside a gap are missing, so treat counts as minimums.",
   recordsFrom: 'May 2023',
+  // Daily records start here. Waits and monthly totals ignore anything earlier, because gaps would distort them.
+  solidFrom: Date.UTC(2024, 5, 10),
+  // Order and shades checked so neighbouring colours stay distinct, including for colour-blind visitors.
+  chart: { sales: '#e0566f', baro: '#2fa394', darvo: '#d9692a', market: '#7c74e0', prime: '#b98a25' },
   shops: [
     { id: 'baro', name: "Baro Ki'Teer", blurb: 'Travelling trader. Visits a relay for 48 hours, usually every two weeks.', accent: '#2fb3a3', page: 'baro' },
     { id: 'darvo', name: "Darvo's deal", blurb: 'One item, limited stock.', accent: '#ee7a35', small: true },

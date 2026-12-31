@@ -23,32 +23,47 @@ second(); minute(); if (counters.length) setInterval(second, 1000); setInterval(
 setInterval(async () => { if (document.hidden || !(due || Date.now() - checked > 45 * 6e4) || document.activeElement?.matches('input,select')) return; try { const v = await (await fetch('/version.json', { cache: 'no-store' })).json(); if (v.checked > checked) location.reload(); } catch {} }, 60e3);
 
 // ---------- Motion ----------
-// Things fade in as they arrive on screen, one after another.
 window.fxReady = true;
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches, quick = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
-const seen = 'IntersectionObserver' in window && !still && !quick ? new IntersectionObserver(es => {
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches, native = CSS.supports('animation-timeline: view()');
+// Pictures fade in once they have arrived, instead of popping.
+document.addEventListener('load', e => e.target.tagName === 'IMG' && e.target.classList.add('ok'), true);
+document.addEventListener('error', e => e.target.tagName === 'IMG' && e.target.classList.add('ok'), true);
+for (const i of $$('img[loading=lazy]')) if (i.complete) i.classList.add('ok');
+// Newer browsers fade things in from the stylesheet, tied to the scroll. This does the same job for older ones.
+const seen = 'IntersectionObserver' in window && !still && !native ? new IntersectionObserver(es => {
   es.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top || a.boundingClientRect.left - b.boundingClientRect.left)
     .forEach((e, n) => { e.target.style.setProperty('--d', Math.min(n * 32, 260) + 'ms'); e.target.classList.add('in'); seen.unobserve(e.target); });
 }, { rootMargin: '0px 0px 6% 0px' }) : null;
-const arrive = (list, now) => { for (const e of list) if (!seen || now) e.classList.add('in'); else { e.classList.add('show'); seen.observe(e); } };
+const arrive = (list, now) => { if (seen && !now) for (const e of list) { e.classList.add('show'); seen.observe(e); } };
 arrive($$('.tile,.sh,.shop h3,.visits>li,.mini>li,.item h2'));
-// Cards lean towards the mouse and the foil catches the light.
+// Cards lean towards the mouse. Each one glides to its target a little every frame, so it never jerks.
 if (!still && matchMedia('(hover: hover)').matches) {
-  let card, at, queued;
-  const set = (x, y) => { card.style.setProperty('--x', x.toFixed(3)); card.style.setProperty('--y', y.toFixed(3)); };
+  const live = new Map(); let over = null, frame = 0;
+  const step = () => {
+    for (const [c, s] of live) {
+      s.x += (s.tx - s.x) * 0.14; s.y += (s.ty - s.y) * 0.14; s.h += (s.th - s.h) * 0.12;
+      if (!s.th && s.h < 0.004) { live.delete(c); c.classList.remove('lean'); for (const v of ['--x', '--y', '--h']) c.style.removeProperty(v); continue; }
+      c.style.setProperty('--x', s.x.toFixed(4)); c.style.setProperty('--y', s.y.toFixed(4)); c.style.setProperty('--h', s.h.toFixed(4));
+    }
+    frame = live.size ? requestAnimationFrame(step) : 0;
+  };
+  const drop = () => { const s = live.get(over); if (s) s.tx = s.ty = s.th = 0; over = null; };
   document.addEventListener('pointermove', e => {
-    if (e.pointerType === 'touch') return; at = e; if (queued) return; queued = requestAnimationFrame(() => {
-      queued = 0; const box = at.target.closest?.('.tile,.hero .art'), next = box && (box.matches('.tile') ? box.firstElementChild : box);
-      if (card && card !== next) set(0, 0);
-      card = next; if (!card) return;
-      const r = (box.matches('.tile') ? box : card).getBoundingClientRect(), k = v => Math.max(-1, Math.min(1, v * 2 - 1));
-      set(k((at.clientX - r.left) / r.width), k((at.clientY - r.top) / r.height));
-    });
+    if (e.pointerType === 'touch') return;
+    const box = e.target.closest?.('.tile,.stand'), c = box && $('.card', box);
+    if (c !== over) { drop(); over = c; if (c && !live.has(c)) { live.set(c, { x: 0, y: 0, h: 0, tx: 0, ty: 0, th: 1 }); c.style.setProperty('--x', 0); c.style.setProperty('--y', 0); c.style.setProperty('--h', 0); c.classList.add('lean'); } }
+    if (!c) return;
+    const r = box.getBoundingClientRect(), k = v => Math.max(-1, Math.min(1, v * 2 - 1)), s = live.get(c);
+    s.tx = k((e.clientX - r.left) / r.width); s.ty = k((e.clientY - r.top) / r.height); s.th = 1;
+    frame ||= requestAnimationFrame(step);
   }, { passive: true });
-  document.documentElement.addEventListener('pointerleave', () => { if (card) set(0, 0); card = null; });
+  document.documentElement.addEventListener('pointerleave', drop);
 }
 // The tab for the section on screen lights up, and the backdrop takes its colour.
-const tabs = new Map($$('.jump a').map(a => [a.hash.slice(1), a])), glow = c => c && document.body.style.setProperty('--glow', c.trim());
+const tabs = new Map($$('.jump a').map(a => [a.hash.slice(1), a])), lights = [0, 1].map(() => document.body.appendChild(Object.assign(document.createElement('div'), { className: 'glow' })));
+let lit = 0, shade = '';
+// Two backdrops take turns, so the colour cross-fades without redrawing the page.
+const glow = c => { c = c?.trim(); if (!c || c === shade) return; shade = c; lights[lit].classList.remove('on'); lit ^= 1; lights[lit].style.setProperty('--g', c); lights[lit].classList.add('on'); };
 if (tabs.size) {
   const strip = $('.jump .wrap'); let here;
   const spy = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) {
@@ -57,7 +72,7 @@ if (tabs.size) {
   } }, { rootMargin: '-38% 0px -60% 0px' });
   $$('section[id]').forEach(s => spy.observe(s));
   if (!still) glow(tabs.values().next().value.style.getPropertyValue('--c'));
-} else { const c = $('.hero') || $('[style*="--c"]'); if (c) glow(getComputedStyle(c).getPropertyValue('--c')); }
+} else { const c = $('.item') || $('[style*="--c"]'); if (c) glow(getComputedStyle(c).getPropertyValue('--c')); }
 // Opening an item grows its card into the full page, and shrinks it again on the way back.
 const name = (a, on) => { if (a) a.style.viewTransitionName = on ? 'card' : ''; };
 document.addEventListener('click', e => { const a = e.target.closest?.('.tile>a'); if (a && !e.metaKey && !e.ctrlKey && !$('.hero')) { $$('.tile>a').forEach(x => name(x)); name(a, true); } });
@@ -85,12 +100,43 @@ q.addEventListener('keydown', e => { const o = $$('[role=option]', hits); if (e.
 document.addEventListener('click', e => { if (!e.target.closest('.find')) close(); });
 document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.matches('input,select,textarea')) { e.preventDefault(); q.focus(); } });
 
+// ---------- Watchlist ----------
+// Kept in this browser only. Nothing is sent anywhere.
+const KEY = 'watchlist'; let mine; try { mine = new Set(JSON.parse(localStorage.getItem(KEY)) ?? []); } catch { mine = new Set(); }
+const paint = () => { for (const b of $$('[data-s]')) { const on = mine.has(b.dataset.s); b.setAttribute('aria-pressed', on); if (b.classList.contains('watch')) b.lastElementChild.textContent = on ? 'On your watchlist' : 'Add to watchlist'; } };
+const starFor = i => { const b = el('button', 'star'); b.dataset.s = i[1]; b.setAttribute('aria-label', 'Watch ' + i[0]); b.setAttribute('aria-pressed', mine.has(i[1])); return b; };
+async function tally() {
+  const badge = $('.mine b'); if (!mine.size) { badge.hidden = true; if ($('#wl')) showList([]); return; }
+  let d; try { d = await load(); } catch { return; }
+  const list = d.items.filter(i => mine.has(i[1])), on = list.filter(i => i[5] > Date.now());
+  badge.hidden = !on.length; badge.textContent = on.length; $('.mine').setAttribute('aria-label', `Your watchlist, ${on.length} in store now`);
+  if ($('#wl')) showList(list, d);
+}
+function showList(list, d) {
+  const now = Date.now(), on = list.filter(i => i[5] > now), off = list.filter(i => i[5] <= now).sort((a, b) => b[4] - a[4]), shops = new Map(d?.shops.map(s => [s[0], s[2]]));
+  $('#wl-note').textContent = list.length ? `${on.length} of ${list.length} in store now.` : 'Nothing here yet. Tap the star on an item to follow it, and this page will show when it is back and for how much.';
+  const group = (h, l) => { if (!l.length) return []; const g = el('ul', 'grid'); g.append(...l.map(i => { const li = el('li', 'tile'), a = el('a', 'card'), art = el('span', 'art'), t = el('span', 'txt'), cost = el('span', 'cost'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); for (const [n, c] of i[9] || []) cost.append(el('span', 'p c-' + c, `${n.toLocaleString('en-GB')} ${n === 1 ? d.money[c].replace(/s$/, '') : d.money[c]}`)); if (!i[9]) cost.textContent = 'Price not published'; t.append(el('span', 'type', i[2]), el('strong', '', i[0]), cost, el('span', 'seen', i[5] > now ? words(i[5] - now) + ' left' : `Last sold ${words(now - i[4])} ago`)); a.append(el('span', 'foil'), art, t); li.append(a, starFor(i)); return li; })); return [el('h2', '', h), g]; };
+  $('#wl').replaceChildren(...group('In store now', on), ...group('Waiting for', off));
+}
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-s]'); if (!b) return; const k = b.dataset.s; mine.has(k) ? mine.delete(k) : mine.add(k); try { localStorage.setItem(KEY, JSON.stringify([...mine])); } catch {} paint(); tally(); });
+addEventListener('storage', e => { if (e.key === KEY) { mine = new Set(JSON.parse(e.newValue) ?? []); paint(); tally(); } });
+addEventListener('pageshow', e => { if (e.persisted) { try { mine = new Set(JSON.parse(localStorage.getItem(KEY)) ?? []); } catch {} paint(); tally(); } });
+paint(); (window.requestIdleCallback ?? setTimeout)(tally);
+
+// ---------- Chart labels ----------
+if ($('.col')) {
+  const tip = document.body.appendChild(el('div')); tip.id = 'tip'; tip.hidden = true;
+  const show = (g, x, y) => { const [m, total, ...rows] = JSON.parse(g.dataset.tip); tip.replaceChildren(el('strong', '', `${m}: ${total} items`), ...rows.reverse().map(([n, v, c]) => { const r = el('div'), i = el('i'); i.style.background = c; r.append(i, `${n}: ${v}`); return r; })); tip.hidden = false; tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, x + 14)) + 'px'; tip.style.top = Math.max(8, y - tip.offsetHeight - 12) + 'px'; };
+  document.addEventListener('pointermove', e => { const g = e.target.closest?.('.col'); if (g) show(g, e.clientX, e.clientY); else tip.hidden = true; }); document.addEventListener('pointerdown', e => { const g = e.target.closest?.('.col'); if (g) show(g, e.clientX, e.clientY); });
+  for (const g of $$('.col')) { g.addEventListener('focus', () => { const r = g.getBoundingClientRect(); show(g, r.left, r.top + 60); }); g.addEventListener('blur', () => { tip.hidden = true; }); }
+}
+
 // ---------- Full item list ----------
 const form = $('#filters');
 if (form) {
   const P = new URLSearchParams(location.search); for (const f of form.elements) if (f.name && P.get(f.name)) f.value = P.get(f.name);
   let list = [], shown = 0, shops, started = false;
-  const card = i => { const li = el('li', 'tile'), a = el('a'), art = el('span', 'art'), t = el('span', 'txt'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); else { const n = el('span', 'nopic', i[2]); n.append(el('small', '', 'No picture available')); art.append(n); } t.append(el('span', 'type', i[2]), el('strong', '', i[0]), el('span', 'cost when', when(i)), el('span', 'seen', `Seen ${i[6]} time${i[6] === 1 ? '' : 's'}`)); a.append(art, t); li.append(a); return li; };
+  const card = i => { const li = el('li', 'tile'), a = el('a'), art = el('span', 'art'), t = el('span', 'txt'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); else { const n = el('span', 'nopic', i[2]); n.append(el('small', '', 'No picture available')); art.append(n); } a.className = 'card'; t.append(el('span', 'type', i[2]), el('strong', '', i[0]), el('span', 'cost when', when(i)), el('span', 'seen', `Seen ${i[6]} time${i[6] === 1 ? '' : 's'}`)); a.append(el('span', 'foil'), art, t); li.append(a, starFor(i)); return li; };
   const more = calm => { const c = list.slice(shown, shown += 48).map(card); arrive(c, calm === true); $('#results').append(...c); $('#more').hidden = shown >= list.length; };
   const run = async () => {
     let d; try { d = await load(); } catch { $('#count').textContent = 'The item list could not load. Check your connection and refresh.'; return; }

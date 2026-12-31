@@ -4,7 +4,7 @@ You run this site for an owner who is not technical and does not want to be the 
 
 ## 1. Is it healthy?
 - Recent runs of "Update the sites" and "Inspect the live sites" succeeded. Fix the cause of any failure.
-- `/version.json` on the live site is under 4 hours old.
+- `/version.json` on the live site is under 4 hours old. Each "Update the sites" run books the next through its `book-next` job. If none is waiting, start one by hand (workflow_dispatch) and the chain resumes.
 
 ## 2. Does it look better than the competition?
 - Take screenshots of the live store, one item page and the Baro page, on a phone (390px) and a computer (1440px). Look at them.
@@ -22,6 +22,8 @@ You run this site for an owner who is not technical and does not want to be the 
 - Keep the "unofficial fan site" notice. No Warframe or Digital Extremes logos.
 - Don't spend money, sign up for services, add adverts or trackers, contact anyone, or build another game without the owner's say-so.
 - Don't disguise requests to get past a site that refuses them.
+
+- Warframe's content policy (https://www.warframe.com/en/contentpolicy) allows passive ads that don't block content. It does not allow charging for access, so never add a paywall.
 
 ## Checkpoint: 31 March 2027
 Tell the owner plainly whether to continue. Under about 1,000 visits a month and not rising: recommend stopping work on it and leaving it running by itself.

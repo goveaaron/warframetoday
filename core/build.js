@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { ROOT, gameDir, gameIds, loadGame, readJson, writeSafe, pool } from './util.js';
 import { loadHistory, appearances, endOf } from './history.js';
 import { imageName } from './images.js';
+import { priceStats, usualWait, monthly } from './stats.js';
 
 const DAY = 86400e3;
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,9 +43,10 @@ export async function buildGame(id, { out = path.join(ROOT, 'dist', id), now = D
 
   // A bundle without its own picture shows up to three of the things inside it.
   const partsOf = c => (pic(c.image) || !c.contents ? [] : [...new Set(c.contents.filter(x => !/glyph|booster/i.test(x.name)).map(x => pic(x.image)).filter(Boolean))].slice(0, 3));
-  const one = (s, eager) => `<img src="${s}" alt="" width="288" height="288"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async">`;
+  const one = (s, eager) => `<img src="${s}" alt="" width="288" height="288"${eager ? (eager === 'top' ? ' fetchpriority="high"' : '') : ' loading="lazy"'} decoding="async">`;
   const picture = (c, eager) => { const m = partsOf(c); if (m.length > 1) return `<span class="multi m${m.length}">${m.map(s => one(s, eager)).join('')}</span>`; const s = imgOf(c); return s ? one(s, eager) : `<span class="nopic">${esc((c.type ?? '?'))}<small>No picture available</small></span>`; };
   const month = t => new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(t).replace('Sept', 'Sep');
+  const star = k => `<button class="star" data-s="${cat[k].slug}" aria-pressed="false" aria-label="Watch ${esc(nameOf(k))}"></button>`;
   function tile(o, { eager, when = 'left', sameEnd, big } = {}) {
     const i = info.get(o.item), c = cat[o.item] ?? {}, u = url(o.item);
     const before = i?.a.find(x => x.start < o.start - 1);
@@ -52,18 +54,19 @@ export async function buildGame(id, { out = path.join(ROOT, 'dist', id), now = D
     if (when === 'left' && !sameEnd) bits.push(`<b>${left(o.end)}</b>`);
     if (when === 'left' && o.stock) bits.push(`${Math.max(0, o.stock - (o.sold ?? 0))} of ${o.stock} in stock`);
     if (when !== 'standing') bits.push(before ? `Last here ${month(before.end)}` : 'First time on record');
-    return `<li class="tile${big ? ' big' : ''}"${when === 'left' ? ` data-end="${o.end}"` : ''}>${u ? `<a href="${u}">` : '<div>'}<span class="art">${picture(c, eager)}</span>${o.off ? `<b class="off">-${o.off}%</b>` : ''}<span class="txt"><span class="type">${esc(c.type ?? '')}</span><strong>${esc(nameOf(o.item))}</strong><span class="cost">${price(o.price)}${o.was ? ` <s>${o.was}</s>` : ''}</span>${bits.length ? `<span class="seen">${bits.join('<i></i>')}</span>` : ''}</span>${u ? '</a>' : '</div>'}</li>`;
+    return `<li class="tile${big ? ' big' : ''}"${when === 'left' ? ` data-end="${o.end}"` : ''}>${u ? `<a class="card" href="${u}">` : '<div class="card">'}<span class="foil"></span><span class="art">${picture(c, eager)}</span>${o.off ? `<b class="off">-${o.off}%</b>` : ''}<span class="txt"><span class="type">${esc(c.type ?? '')}</span><strong>${esc(nameOf(o.item))}</strong><span class="cost">${price(o.price)}${o.was ? ` <s>${o.was}</s>` : ''}</span>${bits.length ? `<span class="seen">${bits.join('<i></i>')}</span>` : ''}</span>${u ? `</a>${star(o.item)}` : '</div>'}</li>`;
   }
-  const grid = (list, opt) => `<ul class="grid">${list.map((o, n) => tile(o, { ...opt, big: n < (opt?.lead ?? 0), eager: opt?.eager && n < 6 })).join('')}</ul>`;
+  const grid = (list, opt) => `<ul class="grid">${list.map((o, n) => tile(o, { ...opt, big: n < (opt?.lead ?? 0), eager: opt?.eager && (n < 2 ? 'top' : n < 6) })).join('')}</ul>`;
 
+  const css = (await fs.readFile(path.join(ROOT, 'core/assets/site.css'), 'utf8')).replace(/\/\*[^]*?\*\//g, '').replace(/\n\s*/g, '\n');
   const pages = [];
   function page(p, { title, desc, body, cls = '', index = true, image }) {
     pages.push({ p, index });
-    const nav = [['/', 'Store'], ['/items/', 'All items'], ...game.shops.filter(s => s.page).map(s => [`/${s.page}/`, s.name])];
-    const html = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${game.siteUrl}${p}">${index ? '' : '<meta name="robots" content="noindex">'}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:site_name" content="${esc(game.siteName)}">${image ? `<meta property="og:image" content="${game.siteUrl}${image}">` : ''}<meta name="theme-color" content="#131417"><link rel="icon" href="/icon.svg"><link rel="preload" href="/saira.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/site.css?${cssV}"><script>{const h=document.documentElement;h.classList.add("fx");setTimeout(()=>window.fxReady||h.classList.remove("fx"),3000)}</script><script src="/site.js?${cssV}" defer onerror="document.documentElement.classList.remove('fx')"></script>${game.ads.head}</head>
+    const nav = [['/', 'Store'], ['/prices/', 'Prices'], ...game.shops.filter(s => s.page).map(s => [`/${s.page}/`, s.name]), ['/items/', 'All items']];
+    const html = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${game.siteUrl}${p}">${index ? '' : '<meta name="robots" content="noindex">'}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:site_name" content="${esc(game.siteName)}">${image ? `<meta property="og:image" content="${game.siteUrl}${image}">` : ''}<meta name="theme-color" content="#131417"><link rel="icon" href="/icon.svg"><link rel="preload" href="/saira.woff2" as="font" type="font/woff2" crossorigin>${p === '/' ? `<style>${css}</style>` : `<link rel="stylesheet" href="/site.css?${cssV}">`}<script type="speculationrules">{"prerender":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script><script>{const h=document.documentElement;h.classList.add("fx");setTimeout(()=>window.fxReady||h.classList.remove("fx"),3000)}</script><script src="/site.js?${cssV}" defer onerror="document.documentElement.classList.remove('fx')"></script>${game.ads.head}</head>
 <body class="${cls}" data-checked="${state.lastGood}"><a class="skip" href="#main">Skip to content</a>
 <header><div class="wrap bar"><a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#f3f7f5"/><path d="M16 16V5a11 11 0 1 1-9.5 5.5z" fill="#131417"/></svg>${esc(game.siteName)}</a>
-<form class="find" action="/items/" role="search"><label class="vh" for="q">Search every item</label><input id="q" name="q" type="search" placeholder="Search ${known.length.toLocaleString('en-GB')} items" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"><ul id="hits" role="listbox" hidden></ul></form>
+<form class="find" action="/items/" role="search"><label class="vh" for="q">Search every item</label><input id="q" name="q" type="search" placeholder="Search ${known.length.toLocaleString('en-GB')} items" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"><ul id="hits" role="listbox" hidden></ul></form><a class="mine" href="/watchlist/" aria-label="Your watchlist"><i></i><b hidden></b></a>
 <nav aria-label="Main">${nav.map(([h, n]) => `<a href="${h}"${h === p ? ' aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav></div></header>
 <div id="stale" class="stale" role="status" hidden></div>
 <main id="main">${body}</main>
@@ -118,9 +121,9 @@ export async function buildGame(id, { out = path.join(ROOT, 'dist', id), now = D
   flush();
   const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(now);
   const chips = blocks.filter((b, n) => blocks.findIndex(x => x.name === b.name) === n).map(b => `<a href="#${b.id}" style="--c:${b.s.accent}">${esc(b.name)}<b>${b.away ? 'away' : blocks.filter(x => x.name === b.name).reduce((t, x) => t + x.n, 0)}</b></a>`).join('');
-  const star = (byShop.get('prime') ?? live).toSorted((a, b) => rank(a) - rank(b))[0] ?? live[0];
+  const lead = (byShop.get('prime') ?? live).toSorted((a, b) => rank(a) - rank(b))[0] ?? live[0];
   await page('/', {
-    title: `${game.gameName} store today: ${game.shops.slice(0, 2).map(s => s.name).join(', ')} and more`, desc: game.description, cls: 'home', image: star && imgOf(cat[star.item] ?? {}),
+    title: `${game.gameName} store today: ${game.shops.slice(0, 2).map(s => s.name).join(', ')} and more`, desc: game.description, cls: 'home', image: lead && imgOf(cat[lead.item] ?? {}),
     body: `<div class="top"><div class="wrap"><div><h1>${esc(game.gameName)} store today</h1><p class="sub"><time class="today">${today}</time>. ${plural(live.length, 'limited item')}, checked <span data-ago="${state.lastGood}">${day(state.lastGood)}</span>.</p></div><div class="clocks">${events.slice(0, 3).map(clock).join('')}</div></div></div><nav class="jump" aria-label="Sellers"><div class="wrap">${chips}</div></nav>${front}`,
   });
 
@@ -138,6 +141,9 @@ export async function buildGame(id, { out = path.join(ROOT, 'dist', id), now = D
     const lastPrice = [...items.get(key)].sort((p, q) => q.start - p.start).find(o => o.price?.length);
     const status = cur ? `<p class="status on" data-end="${cur.end}"><b>In store now</b> from ${esc(sh.name)}. Leaves in ${left(cur.end)}.</p>` : stand ? `<p class="status on"><b>Always available</b> from ${esc(shop[stand.shop].name)}.</p>` : `<p class="status"><b>Not in store.</b> Last sold ${days < 1 ? 'today' : `${plural(days, 'day')} ago`} by ${esc(sh.name)}.</p>`;
     const nowPrice = cur?.price ?? stand?.price;
+    const ps = priceStats(items.get(key)), wait = usualWait(a, game.solidFrom);
+    const amount = n => `${n.toLocaleString('en-GB')} ${esc(game.currencies[ps.currency].short)}`;
+    const verdict = !cur?.price || !ps || ps.before == null ? '' : `<p class="verdict">${ps.now < ps.before ? `<b class="good">${amount(ps.before - ps.now)} cheaper</b> than last time` : ps.now > ps.before ? `<b class="bad">${amount(ps.now - ps.before)} dearer</b> than last time` : '<b>Same price</b> as last time'}${ps.now === ps.low && ps.low !== ps.high ? ', and the lowest we have on record' : ''}.</p>`;
     const gaps = a.slice(0, -1).map((v, n) => v.start - a[n + 1].end), longest = gaps.length ? Math.max(...gaps) : 0;
     const rows = a.map(v => { const o = v.offers; const ps = [...new Set(o.map(q => price(q.price) + (q.off ? ` <small>${q.off}% off</small>` : '')))]; const s = shop[v.shop]; return `<tr><td><i style="background:${s.accent}"></i>${esc(s.name)}</td><td>${time(v.start)}</td><td>${v.end > now ? 'On sale now' : time(v.end)}</td><td>${ps.join('<br>')}</td></tr>`; }).join('');
     const sold = [...new Set(a.map(v => v.shop))].map(s => shop[s]);
@@ -146,9 +152,9 @@ export async function buildGame(id, { out = path.join(ROOT, 'dist', id), now = D
       title: `${name}: when it was last in the ${game.gameName} store`, image: src,
       desc: `${name} ${cur ? `is in the ${game.gameName} store now, until ${day(cur.end)}` : `was last sold on ${day(last.end)} by ${sh.name}`}. Seen ${plural(a.length, 'time')} since ${game.recordsFrom}. Price history and every sale date.`,
       body: `<div class="wrap item" style="--c:${sh.accent}"><nav class="crumb" aria-label="Breadcrumb"><a href="/items/">All items</a> / <a href="/items/?type=${encodeURIComponent(c.type)}">${esc(c.type)}</a></nav>
-<div class="hero"><div class="art">${picture(c, true)}</div><div class="facts"><h1>${esc(name)}</h1><p class="type">${esc(c.type)}</p>${status}
+<div class="hero"><div class="stand"><div class="card"><span class="foil"></span><span class="art">${picture(c, 'top')}</span></div></div><div class="facts"><h1>${esc(name)}</h1><p class="type">${esc(c.type)}</p>${status}
 <p class="price">${nowPrice ? price(nowPrice) : lastPrice ? `${price(lastPrice.price)} <small>last time, ${day(lastPrice.start)}</small>` : price(null)}${cur?.was ? ` <s>${cur.was}</s>` : ''}</p>${c.regular ? `<p class="reg">Regular Market price: ${c.regular} ${esc(game.currencies.platinum?.short ?? '')}</p>` : ''}
-${c.desc ? `<p class="desc">${esc(c.desc)}</p>` : ''}<dl>${stat(cur ? 'On sale now' : day(last.end), 'Last seen')}${stat(a.length, 'Times seen')}${stat(longest > DAY ? plural(Math.floor(longest / DAY), 'day') : 'None yet', 'Longest gap')}${stat(day(Math.min(...a.map(v => v.start))), 'First seen')}</dl></div></div>
+${verdict}<p><button class="watch" data-s="${c.slug}" aria-pressed="false"><i></i><span>Add to watchlist</span></button></p>${c.desc ? `<p class="desc">${esc(c.desc)}</p>` : ''}<dl>${stat(cur ? 'On sale now' : day(last.end), 'Last seen')}${stat(a.length, 'Times seen')}${stat(longest > DAY ? plural(Math.floor(longest / DAY), 'day') : 'None yet', 'Longest gap')}${stat(day(Math.min(...a.map(v => v.start))), 'First seen')}${ps && ps.low !== ps.high ? stat(`${ps.low.toLocaleString('en-GB')} ${esc(game.currencies[ps.currency].short)}`, `Lowest price, ${month(ps.lowAt)}`) : ''}${wait ? stat(plural(wait.days, 'day'), 'Usual wait between sales') : ''}</dl></div></div>
 ${game.ads.item ? `<div class="ad">${game.ads.item}</div>` : ''}
 <h2>When it was sold</h2><div class="line" role="img" aria-label="${esc(plural(a.length, 'sale'))} since ${day(from)}, listed in the table below"><div class="track">${a.map(v => `<i title="${esc(shop[v.shop].name)}: ${day(v.start)} to ${day(v.end)}" style="left:${x(v.start).toFixed(2)}%;width:${Math.max(0.5, x(Math.min(v.end, now)) - x(v.start)).toFixed(2)}%;background:${shop[v.shop].accent}"></i>`).join('')}</div>${years.map(y => `<span style="left:${x(Date.UTC(y, 0)).toFixed(2)}%">${y}</span>`).join('')}</div>
 ${sold.length > 1 ? `<p class="key">${sold.map(s => `<span><i style="background:${s.accent}"></i>${esc(s.name)}</span>`).join('')}</p>` : ''}
@@ -183,9 +189,32 @@ ${st.length ? `<section class="shop" style="--c:${s.accent}"><div class="wrap"><
     }
   }
 
+  // ---------- Price tracker ----------
+  {
+    const stats = new Map(live.map(o => [o, priceStats(items.get(o.item))]));
+    const known1 = live.filter(o => url(o.item)), uniq = l => [...new Map(l.map(o => [o.item, o])).values()];
+    const deals = uniq(known1.filter(o => o.off).sort((a, b) => b.off - a.off)).slice(0, 12);
+    const moved = uniq(known1.filter(o => o.price?.length && stats.get(o)?.before != null && o.price[0][1] === stats.get(o).currency && o.price[0][0] !== stats.get(o).before));
+    const months = monthly(history.offers, game.solidFrom, now), order = Object.entries(game.chart ?? Object.fromEntries(game.shops.map(s => [s.id, s.accent])));
+    const row = (i, val) => `<li><a href="${url(i.key)}">${imgOf(i.c) ? `<img src="${imgOf(i.c)}" alt="" width="56" height="56" loading="lazy">` : '<span class="ph"></span>'}<span>${esc(i.name)}<small>${val}</small></span></a></li>`;
+    const lists = [
+      ['Away the longest', 'Items we have seen more than once that have been gone longest.', known.filter(i => !i.on.length && i.a.length > 1 && !alwaysOn.has(i.key)).sort((a, b) => a.a[0].end - b.a[0].end).slice(0, 9).map(i => row(i, `Last seen ${day(i.a[0].end)}`))],
+      ['On sale most often', 'If you miss one of these, it will probably be back.', [...known].sort((a, b) => b.a.length - a.a.length).slice(0, 9).map(i => { const w = usualWait(i.a, game.solidFrom); return row(i, `${plural(i.a.length, 'time')}${w ? `, usually ${plural(w.days, 'day')} apart` : ''}`); })],
+    ];
+    await page('/prices/', {
+      title: `${game.gameName} price tracker: deals, price changes and sales over time`, desc: `Today's biggest ${game.gameName} discounts, which prices moved since last time, how often items return and how many go on sale each month.`,
+      body: `<div class="top"><div class="wrap"><div><h1>Price tracker</h1><p class="sub">Worked out from ${history.offers.length.toLocaleString('en-GB')} recorded sales since ${esc(game.recordsFrom)}.</p></div></div></div>
+${deals.length ? `<section class="shop" style="--c:#e0566f"><div class="wrap"><div class="sh"><h2>Biggest discounts now</h2></div>${grid(deals, { eager: true })}</div></section>` : ''}
+<section class="shop" style="--c:#2fb3a3"><div class="wrap"><div class="sh"><h2>Changed since last time</h2><p>On sale now at a different price from its previous sale.</p></div>${moved.length ? `<ul class="mini">${moved.map(o => { const q = stats.get(o), d = o.price[0][0] - q.before; return row(info.get(o.item), `<b class="${d < 0 ? 'good' : 'bad'}">${d < 0 ? 'Down' : 'Up'} ${Math.abs(d).toLocaleString('en-GB')}</b> to ${price([o.price[0]])}`); }).join('')}</ul>` : `<p class="same">Nothing today. Most ${esc(game.gameName)} items return at the same price every time.</p>`}</div></section>
+${months.length > 2 ? `<section class="shop" style="--c:#7c74e0"><div class="wrap"><div class="sh"><h2>Items put on sale each month</h2></div>${salesChart(months, order.map(([id, accent]) => ({ ...shop[id], accent })))}<p class="note">Full months only, from when our daily records begin. An item put on sale twice counts twice.</p></div></section>` : ''}
+${lists.map(([h, p, l]) => `<section class="shop" style="--c:#dba63a"><div class="wrap"><div class="sh"><h2>${h}</h2><p>${p}</p></div><ul class="mini">${l.join('')}</ul></div></section>`).join('')}`,
+    });
+    await page('/watchlist/', { title: `Your watchlist`, desc: '', index: false, body: `<div class="top"><div class="wrap"><div><h1>Your watchlist</h1><p class="sub">Saved on this device only. Tap the star on any item to add it.</p></div></div></div><div class="wrap list"><p id="wl-note" role="status">Loading your items.</p><div id="wl"></div><noscript><p>The watchlist needs JavaScript.</p></noscript></div>` });
+  }
+
   // ---------- Search ----------
   const types = [...Map.groupBy(known, i => i.c.type)].sort((a, b) => b[1].length - a[1].length).map(([t]) => t);
-  await writeSafe(path.join(out, 'items.json'), JSON.stringify({ shops: game.shops.map(s => [s.id, s.name, s.accent]), items: known.map(i => [i.name, i.c.slug, i.c.type, imgOf(i.c)?.slice(5) ?? 0, i.a[0].end, i.on.length ? Math.max(...i.on.map(o => o.end)) : 0, i.a.length, [...new Set(i.a.map(v => v.shop))], i.on.some(o => cheap.includes(o)) ? 1 : 0]) }));
+  await writeSafe(path.join(out, 'items.json'), JSON.stringify({ shops: game.shops.map(s => [s.id, s.name, s.accent]), money: Object.fromEntries(Object.entries(game.currencies).map(([k, v]) => [k, v.short])), items: known.map(i => [i.name, i.c.slug, i.c.type, imgOf(i.c)?.slice(5) ?? 0, i.a[0].end, i.on.length ? Math.max(...i.on.map(o => o.end)) : 0, i.a.length, [...new Set(i.a.map(v => v.shop))], i.on.some(o => cheap.includes(o)) ? 1 : 0, (i.on[0] ?? [...items.get(i.key)].sort((x, y) => y.start - x.start).find(o => o.price?.length))?.price ?? 0]) }));
   await page('/items/', {
     title: `Every ${game.gameName} store item: last seen, prices and history`, desc: `Search ${known.length} ${game.gameName} store items and see when each was last sold, how often, and for how much.`,
     body: `<div class="top"><div class="wrap"><div><h1>Every item we've seen on sale</h1><p class="sub">${known.length.toLocaleString('en-GB')} items since ${esc(game.recordsFrom)}. Tap one for its full history.</p></div></div></div><div class="wrap list"><form id="filters"><div><label for="f-q">Name</label><input id="f-q" name="q" type="search" placeholder="Try &quot;${esc(known.find(i => i.c.type === 'Warframe')?.name ?? 'name')}&quot;"></div><div><label for="f-show">Show</label><select id="f-show" name="show"><option value="">Everything</option><option value="now">In store now</option><option value="cheap">Only 1 credit, now</option><option value="gone">Not in store</option></select></div><div><label for="f-shop">Seller</label><select id="f-shop" name="shop"><option value="">Any seller</option>${game.shops.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div><div><label for="f-type">Type</label><select id="f-type" name="type"><option value="">Any type</option>${types.map(t => `<option>${esc(t)}</option>`).join('')}</select></div><div><label for="f-sort">Sort by</label><select id="f-sort" name="sort"><option value="">Most recent</option><option value="gone">Longest gone</option><option value="often">Seen most often</option><option value="az">A to Z</option></select></div></form><p id="count" role="status"></p><ul id="results" class="grid"></ul><button id="more" class="btn" hidden>Show more</button><noscript><p>Searching needs JavaScript. You can still browse the <a href="/">store</a>.</p></noscript></div>`,
@@ -208,6 +237,16 @@ ${st.length ? `<section class="shop" style="--c:${s.accent}"><div class="wrap"><
   const keep = new Set(pages.map(p => p.p));
   for (const base of ['item', ...game.shops.filter(s => s.page).map(s => s.page)]) for (const d of await fs.readdir(path.join(out, base), { withFileTypes: true }).catch(() => [])) if (d.isDirectory() && !keep.has(`/${base}/${d.name}/`)) await fs.rm(path.join(out, base, d.name), { recursive: true });
   return { pages: pages.length, out, live: live.length };
+}
+
+// Stacked columns: one per month, one colour per seller. The same numbers are in the table below it.
+export function salesChart(months, shops) {
+  const W = 1000, H = 300, L = 44, B = 28, T = 10, top = Math.ceil(Math.max(...months.map(m => m.total)) / 100) * 100, step = (W - L) / months.length, w = Math.min(26, step * 0.66), Y = v => T + (1 - v / top) * (H - T - B);
+  const name = (t, o) => new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC', ...o }).format(t).replace('Sept', 'Sep');
+  const cols = months.map((m, i) => { let y = 0; const x = L + i * step + (step - w) / 2, on = shops.filter(s => m.by[s.id]);
+    const bars = on.map((s, k) => { const a = Y(y), b = Y(y += m.by[s.id]), h = Math.max(1, a - b - (k ? 2 : 0)); return `<path fill="${s.accent}" d="${k === on.length - 1 && h > 5 ? `M${x.toFixed(1)} ${(b + h).toFixed(1)}v${(4 - h).toFixed(1)}q0-4 4-4h${(w - 8).toFixed(1)}q4 0 4 4v${(h - 4).toFixed(1)}z` : `M${x.toFixed(1)} ${b.toFixed(1)}h${w.toFixed(1)}v${h.toFixed(1)}h-${w.toFixed(1)}z`}"/>`; }).join('');
+    return `<g class="col" tabindex="0" data-tip="${esc(JSON.stringify([name(m.t, { month: 'long', year: 'numeric' }), m.total, ...on.map(s => [s.name, m.by[s.id], s.accent])]))}"><rect x="${(L + i * step).toFixed(1)}" y="${T}" width="${step.toFixed(1)}" height="${H - T - B}" fill="transparent"/>${bars}</g>${i % 3 === 0 ? `<text x="${(x + w / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle">${name(m.t)}${new Date(m.t).getUTCMonth() < 3 || i === 0 ? ` ${new Date(m.t).getUTCFullYear()}` : ''}</text>` : ''}`; }).join('');
+  return `<p class="key">${shops.map(s => `<span><i style="background:${s.accent}"></i>${esc(s.name)}</span>`).join('')}</p><div class="scroll months"><svg class="chart" viewBox="0 0 ${W} ${H}" role="group" aria-label="Items put on sale each month, by seller">${[0, top / 2, top].map(v => `<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join('')}${cols}</svg></div><details class="nums"><summary>Show the numbers</summary><div class="scroll"><table><thead><tr><th>Month</th>${shops.map(s => `<th>${esc(s.name)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${[...months].reverse().map(m => `<tr><td>${name(m.t, { year: 'numeric' })}</td>${shops.map(s => `<td>${m.by[s.id] ?? 0}</td>`).join('')}<td>${m.total}</td></tr>`).join('')}</tbody></table></div></details>`;
 }
 
 // Drawn only when the price has actually changed; otherwise one plain sentence.

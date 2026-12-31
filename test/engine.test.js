@@ -111,3 +111,18 @@ test('the local server cannot be tricked into showing other files', async () => 
   const http = await import('node:http'); const get = p => new Promise(r => http.get(base, { path: p }, x => { r(x.statusCode); x.resume(); }));
   assert.equal(await get('/'), 200); assert.equal(await get('/nope/'), 404); assert.ok([403, 404].includes(await get('/..%2f..%2fpackage.json'))); s.close(); s.closeAllConnections();
 });
+
+test('price facts compare like with like and stay silent without enough data', async () => {
+  const { priceStats, usualWait, monthly } = await import('../core/stats.js');
+  const D = 86400e3, o = (d, n, c = 'platinum', shop = 'a') => ({ shop, start: d * D, end: (d + 1) * D, price: [[n, c]] });
+  const s = priceStats([o(1, 10), o(5, 3, 'aya'), o(9, 8), { shop: 'a', start: 12 * D, end: 13 * D }]);
+  assert.deepEqual([s.now, s.before, s.low, s.high, s.currency], [8, 10, 8, 10, 'platinum']);
+  assert.equal(priceStats([{ start: 1, end: 2 }]), null);
+  assert.equal(priceStats([o(1, 10)]).before, null);
+  const a = d => ({ start: d * D, end: (d + 1) * D });
+  assert.equal(usualWait([a(30), a(20), a(10)]), null);
+  assert.deepEqual(usualWait([a(40), a(30), a(20), a(1)]), { days: 9, waits: 3 });
+  assert.equal(usualWait([a(40), a(30), a(20), a(1)], 15 * D), null);
+  const m = monthly([o(33, 1), o(34, 1, 'aya', 'b')], 10 * D, 70 * D);
+  assert.deepEqual(m.map(x => x.total), [2]);
+});

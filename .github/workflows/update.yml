@@ -10,11 +10,12 @@ permissions:
   contents: write
   pages: write
   id-token: write
-concurrency:
-  group: update
-  cancel-in-progress: false
+  actions: write
 jobs:
   update:
+    concurrency:
+      group: update
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -48,3 +49,19 @@ jobs:
       - name: Raise the alarm if the feed is broken
         if: steps.update.outputs.broken == 'true'
         run: echo "::error::Store updates have stopped. The site is showing the last good data." && exit 1
+
+  # GitHub's own timer (above) can be late or skip runs, so each run also books the next one.
+  # The "half-hour" environment holds this job for 25 minutes without using a computer. Only one can be waiting.
+  book-next:
+    needs: update
+    if: always() && github.repository_owner == 'goveaaron'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: half-hour
+    concurrency:
+      group: book-next
+      cancel-in-progress: true
+    steps:
+      - run: gh workflow run update.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
