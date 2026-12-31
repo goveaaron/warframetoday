@@ -1,0 +1,50 @@
+name: Update the sites
+on:
+  schedule:
+    # Every 30 minutes, avoiding the busy start of the hour.
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: update
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Check the store
+        id: update
+        run: npm run update
+        env:
+          ALERT_URL: ${{ secrets.ALERT_URL }}
+      - run: npm run build
+      - run: npm test
+      - name: Save the new records
+        if: steps.update.outputs.changed == 'true'
+        run: |
+          git config user.name "store-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add games
+          git diff --cached --quiet || (git commit -qm "Update store records" && git pull -q --rebase && git push -q)
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist/warframe, retention-days: 1 }
+      - name: Publish
+        id: publish
+        uses: actions/deploy-pages@v4
+      # Turning the run red makes GitHub email you.
+      - name: Raise the alarm if the feed is broken
+        if: steps.update.outputs.broken == 'true'
+        run: echo "::error::Store updates have stopped. The site is showing the last good data." && exit 1

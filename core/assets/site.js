@@ -1,0 +1,67 @@
+{
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const checked = +document.body.dataset.checked, DAY = 86400e3;
+const words = ms => { const m = Math.max(1, Math.floor(ms / 6e4)), h = Math.floor(m / 60), d = Math.floor(h / 24), n = (x, w) => `${x} ${w}${x === 1 ? '' : 's'}`; return d >= 730 ? n(Math.floor(d / 365), 'year') : d > 60 ? n(Math.floor(d / 30.4), 'month') : d > 1 ? n(d, 'day') : h > 0 ? n(h, 'hour') : n(m, 'minute'); };
+const count = ms => { const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), p = n => String(n).padStart(2, '0'); return `${d ? d + 'd ' : ''}${p(Math.floor(s / 3600) % 24)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; };
+// Show dates in the visitor's own time zone.
+for (const t of $$('time.dt')) t.textContent = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(t.dateTime));
+
+let due = false;
+const counters = $$('[data-count]'), lefts = $$('[data-left]'), ends = $$('[data-end]'), agos = $$('[data-ago]');
+function second() { const now = Date.now(); for (const e of counters) { const l = e.dataset.count - now; e.textContent = l > 0 ? count(l) : 'Changing now'; if (l <= 0) due = true; } }
+function minute() {
+  const now = Date.now();
+  for (const e of lefts) { const l = e.dataset.left - now; e.textContent = l > 0 ? (e.closest('.tile') ? words(l) + ' left' : words(l)) : 'just left'; }
+  // Never show something as on sale after its end time, even if the page is old.
+  for (const e of ends) if (e.dataset.end <= now) { due = true; if (e.classList.contains('status')) { e.classList.remove('on'); e.textContent = 'This sale has just ended.'; } else if (e.classList.contains('deal')) e.hidden = true; else if (e.classList.contains('tile')) e.classList.add('over'); }
+  for (const e of agos) { const l = now - e.dataset.ago; e.textContent = l < 9e4 ? 'just now' : words(l) + ' ago'; }
+  const st = $('#stale'); st.hidden = now - checked < 3 * 36e5;
+  if (!st.hidden) st.textContent = `The live feed hasn't updated for ${words(now - checked)}. This is the last list we could confirm, so some items may have changed.`;
+}
+second(); minute(); if (counters.length) setInterval(second, 1000); setInterval(minute, 30e3);
+// When something has changed, load the fresh page as soon as it exists.
+setInterval(async () => { if (document.hidden || !(due || Date.now() - checked > 45 * 6e4) || document.activeElement?.matches('input,select')) return; try { const v = await (await fetch('/version.json', { cache: 'no-store' })).json(); if (v.checked > checked) location.reload(); } catch {} }, 60e3);
+
+// ---------- Search ----------
+let data; const load = () => (data ??= fetch('/items.json').then(r => { if (!r.ok) throw 0; return r.json(); }).catch(e => { data = null; throw e; }));
+const flat = s => s.normalize('NFKD').replace(/[\u0300-\u036f'’]/g, '').toLowerCase();
+const match = (items, q) => { const w = flat(q).split(/\s+/).filter(Boolean), full = w.join(' '); return items.map(i => { const n = flat(i[0]); if (!w.every(x => n.includes(x))) return null; return [n === full ? 0 : n.startsWith(full) ? 1 : w.every(x => (' ' + n).includes(' ' + x)) ? 2 : 3, n.length, i]; }).filter(Boolean).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]); };
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const photo = i => { if (!i[3]) return el('span', 'ph'); const m = el('img'); m.src = '/img/' + i[3]; m.alt = ''; m.loading = 'lazy'; m.width = m.height = 288; return m; };
+const when = i => i[5] > Date.now() ? 'In store now' : `Last sold ${words(Date.now() - (i[5] || i[4]))} ago`;
+const q = $('#q'), hits = $('#hits'); let sel = -1;
+const close = () => { hits.hidden = true; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); sel = -1; };
+async function suggest() {
+  const v = q.value.trim(); if (!v) return close();
+  let d; try { d = await load(); } catch { hits.replaceChildren(el('li', 'nil', 'Search could not load. Check your connection.')); hits.hidden = false; return; }
+  if (v !== q.value.trim()) return;
+  const r = match(d.items, v).slice(0, 7); sel = -1;
+  hits.replaceChildren(...(r.length ? r.map((i, n) => { const li = el('li'), a = el('a'), t = el('span', '', i[0]); li.role = 'option'; li.id = 'hit' + n; a.href = `/item/${i[1]}/`; a.tabIndex = -1; t.append(el('small', '', `${i[2]}. ${when(i)}`)); a.append(photo(i), t); li.append(a); return li; }) : [el('li', 'nil', `Nothing called "${v}" has been on sale in our records.`)]));
+  hits.hidden = false; q.setAttribute('aria-expanded', 'true');
+}
+q.addEventListener('focus', () => { load().catch(() => {}); if (q.value) suggest(); }); q.addEventListener('input', suggest);
+q.addEventListener('keydown', e => { const o = $$('[role=option]', hits); if (e.key === 'Escape') close(); else if (o.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + o.length) % o.length; o.forEach((x, n) => x.setAttribute('aria-selected', n === sel)); q.setAttribute('aria-activedescendant', o[sel].id); } else if (e.key === 'Enter' && sel >= 0) { e.preventDefault(); $('a', o[sel]).click(); } });
+document.addEventListener('click', e => { if (!e.target.closest('.find')) close(); });
+document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.matches('input,select,textarea')) { e.preventDefault(); q.focus(); } });
+
+// ---------- Full item list ----------
+const form = $('#filters');
+if (form) {
+  const P = new URLSearchParams(location.search); for (const f of form.elements) if (f.name && P.get(f.name)) f.value = P.get(f.name);
+  let list = [], shown = 0, shops;
+  const card = i => { const li = el('li', 'tile'), a = el('a'), art = el('span', 'art'), t = el('span', 'txt'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); else { const n = el('span', 'nopic', i[2]); n.append(el('small', '', 'No picture available')); art.append(n); } t.append(el('strong', '', i[0]), el('span', 'type', i[2]), el('span', 'cost when', when(i)), el('span', 'seen keep', `Seen ${i[6]} time${i[6] === 1 ? '' : 's'}`)); a.append(art, t); li.append(a); return li; };
+  const more = () => { $('#results').append(...list.slice(shown, shown += 48).map(card)); $('#more').hidden = shown >= list.length; };
+  const run = async () => {
+    let d; try { d = await load(); } catch { $('#count').textContent = 'The item list could not load. Check your connection and refresh.'; return; }
+    shops = new Map(d.shops.map(s => [s[0], s[2]])); const now = Date.now(), v = Object.fromEntries(new FormData(form)), on = i => i[5] > now;
+    list = v.q.trim() ? match(d.items, v.q) : [...d.items];
+    list = list.filter(i => (!v.type || i[2] === v.type) && (!v.shop || i[7].includes(v.shop)) && (!v.show || (v.show === 'now' ? on(i) : v.show === 'cheap' ? on(i) && i[8] : !on(i))));
+    const by = { '': (a, b) => on(b) - on(a) || b[4] - a[4], gone: (a, b) => on(a) - on(b) || a[4] - b[4], often: (a, b) => b[6] - a[6], az: (a, b) => a[0].localeCompare(b[0]) };
+    if (v.sort || !v.q.trim()) list.sort(by[v.sort]);
+    $('#count').textContent = list.length ? `${list.length.toLocaleString('en-GB')} item${list.length === 1 ? '' : 's'}` : 'Nothing matches. Try a shorter name or fewer filters.';
+    $('#results').replaceChildren(); shown = 0; more();
+    const u = new URLSearchParams(Object.entries(v).filter(x => x[1])); history.replaceState(null, '', u.size ? '?' + u : location.pathname);
+  };
+  form.addEventListener('input', run); form.addEventListener('submit', e => { e.preventDefault(); run(); }); $('#more').addEventListener('click', more); run();
+}
+}
