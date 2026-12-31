@@ -2,7 +2,7 @@ name: Update the sites
 on:
   schedule:
     # Every 30 minutes, avoiding the busy start of the hour.
-    - cron: '7,37 * * * *'
+    - cron: '13,43 * * * *'
   workflow_dispatch:
   push:
     branches: [main]

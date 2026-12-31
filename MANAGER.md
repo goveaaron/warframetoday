@@ -13,7 +13,7 @@ You run this site for an owner who is not technical and does not want to be the 
 - Make at most one meaningful improvement per visit. Never copy a rival's artwork, wording or layout.
 
 ## 3. Is it growing?
-- If visitor or Google Search Console numbers are available, compare with last time. If they aren't, say so. Never estimate them.
+- Google Search Console is set up for the domain (the owner's Google account). If you can reach its numbers, or the owner supplies them, compare with last time. If they aren't, say so. Never estimate them.
 - Append one dated line to `MANAGER-LOG.md`: what was checked, changed, and learned.
 
 ## Rules
