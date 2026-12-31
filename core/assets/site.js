@@ -22,6 +22,47 @@ second(); minute(); if (counters.length) setInterval(second, 1000); setInterval(
 // When something has changed, load the fresh page as soon as it exists.
 setInterval(async () => { if (document.hidden || !(due || Date.now() - checked > 45 * 6e4) || document.activeElement?.matches('input,select')) return; try { const v = await (await fetch('/version.json', { cache: 'no-store' })).json(); if (v.checked > checked) location.reload(); } catch {} }, 60e3);
 
+// ---------- Motion ----------
+// Things fade in as they arrive on screen, one after another.
+window.fxReady = true;
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches, quick = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+const seen = 'IntersectionObserver' in window && !still && !quick ? new IntersectionObserver(es => {
+  es.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top || a.boundingClientRect.left - b.boundingClientRect.left)
+    .forEach((e, n) => { e.target.style.setProperty('--d', Math.min(n * 32, 260) + 'ms'); e.target.classList.add('in'); seen.unobserve(e.target); });
+}, { rootMargin: '0px 0px 6% 0px' }) : null;
+const arrive = (list, now) => { for (const e of list) if (!seen || now) e.classList.add('in'); else { e.classList.add('show'); seen.observe(e); } };
+arrive($$('.tile,.sh,.shop h3,.visits>li,.mini>li,.item h2'));
+// Cards lean towards the mouse and the foil catches the light.
+if (!still && matchMedia('(hover: hover)').matches) {
+  let card, at, queued;
+  const set = (x, y) => { card.style.setProperty('--x', x.toFixed(3)); card.style.setProperty('--y', y.toFixed(3)); };
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch') return; at = e; if (queued) return; queued = requestAnimationFrame(() => {
+      queued = 0; const box = at.target.closest?.('.tile,.hero .art'), next = box && (box.matches('.tile') ? box.firstElementChild : box);
+      if (card && card !== next) set(0, 0);
+      card = next; if (!card) return;
+      const r = (box.matches('.tile') ? box : card).getBoundingClientRect(), k = v => Math.max(-1, Math.min(1, v * 2 - 1));
+      set(k((at.clientX - r.left) / r.width), k((at.clientY - r.top) / r.height));
+    });
+  }, { passive: true });
+  document.documentElement.addEventListener('pointerleave', () => { if (card) set(0, 0); card = null; });
+}
+// The tab for the section on screen lights up, and the backdrop takes its colour.
+const tabs = new Map($$('.jump a').map(a => [a.hash.slice(1), a])), glow = c => c && document.body.style.setProperty('--glow', c.trim());
+if (tabs.size) {
+  const strip = $('.jump .wrap'); let here;
+  const spy = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) {
+    glow(getComputedStyle(e.target).getPropertyValue('--c')); const a = tabs.get(e.target.id.replace(/-\d+$/, '')); if (!a || a === here) continue;
+    here?.classList.remove('here'); here?.removeAttribute('aria-current'); here = a; a.classList.add('here'); a.setAttribute('aria-current', 'true'); strip.scrollTo({ left: a.offsetLeft - strip.offsetLeft - 40, behavior: still ? 'auto' : 'smooth' });
+  } }, { rootMargin: '-38% 0px -60% 0px' });
+  $$('section[id]').forEach(s => spy.observe(s));
+  if (!still) glow(tabs.values().next().value.style.getPropertyValue('--c'));
+} else { const c = $('.hero') || $('[style*="--c"]'); if (c) glow(getComputedStyle(c).getPropertyValue('--c')); }
+// Opening an item grows its card into the full page, and shrinks it again on the way back.
+const name = (a, on) => { if (a) a.style.viewTransitionName = on ? 'card' : ''; };
+document.addEventListener('click', e => { const a = e.target.closest?.('.tile>a'); if (a && !e.metaKey && !e.ctrlKey && !$('.hero')) { $$('.tile>a').forEach(x => name(x)); name(a, true); } });
+addEventListener('pagereveal', e => { const from = window.navigation?.activation?.from?.url; if (!e.viewTransition || !from || $('.hero')) return; const a = $$('.tile>a').find(x => x.href === from); $$('.tile>a').forEach(x => name(x)); if (a) { name(a, true); e.viewTransition.finished.finally(() => name(a)); } });
+
 // ---------- Search ----------
 let data; const load = () => (data ??= fetch('/items.json').then(r => { if (!r.ok) throw 0; return r.json(); }).catch(e => { data = null; throw e; }));
 const flat = s => s.normalize('NFKD').replace(/[\u0300-\u036f'’]/g, '').toLowerCase();
@@ -48,9 +89,9 @@ document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.match
 const form = $('#filters');
 if (form) {
   const P = new URLSearchParams(location.search); for (const f of form.elements) if (f.name && P.get(f.name)) f.value = P.get(f.name);
-  let list = [], shown = 0, shops;
+  let list = [], shown = 0, shops, started = false;
   const card = i => { const li = el('li', 'tile'), a = el('a'), art = el('span', 'art'), t = el('span', 'txt'); li.style.setProperty('--c', shops.get(i[7][0])); a.href = `/item/${i[1]}/`; if (i[3]) art.append(photo(i)); else { const n = el('span', 'nopic', i[2]); n.append(el('small', '', 'No picture available')); art.append(n); } t.append(el('span', 'type', i[2]), el('strong', '', i[0]), el('span', 'cost when', when(i)), el('span', 'seen', `Seen ${i[6]} time${i[6] === 1 ? '' : 's'}`)); a.append(art, t); li.append(a); return li; };
-  const more = () => { $('#results').append(...list.slice(shown, shown += 48).map(card)); $('#more').hidden = shown >= list.length; };
+  const more = calm => { const c = list.slice(shown, shown += 48).map(card); arrive(c, calm === true); $('#results').append(...c); $('#more').hidden = shown >= list.length; };
   const run = async () => {
     let d; try { d = await load(); } catch { $('#count').textContent = 'The item list could not load. Check your connection and refresh.'; return; }
     shops = new Map(d.shops.map(s => [s[0], s[2]])); const now = Date.now(), v = Object.fromEntries(new FormData(form)), on = i => i[5] > now;
@@ -59,7 +100,7 @@ if (form) {
     const by = { '': (a, b) => on(b) - on(a) || b[4] - a[4], gone: (a, b) => on(a) - on(b) || a[4] - b[4], often: (a, b) => b[6] - a[6], az: (a, b) => a[0].localeCompare(b[0]) };
     if (v.sort || !v.q.trim()) list.sort(by[v.sort]);
     $('#count').textContent = list.length ? `${list.length.toLocaleString('en-GB')} item${list.length === 1 ? '' : 's'}` : 'Nothing matches. Try a shorter name or fewer filters.';
-    $('#results').replaceChildren(); shown = 0; more();
+    $('#results').replaceChildren(); shown = 0; more(started); started = true;
     const u = new URLSearchParams(Object.entries(v).filter(x => x[1])); history.replaceState(null, '', u.size ? '?' + u : location.pathname);
   };
   form.addEventListener('input', run); form.addEventListener('submit', e => { e.preventDefault(); run(); }); $('#more').addEventListener('click', more); run();

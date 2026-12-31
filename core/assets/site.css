@@ -150,3 +150,62 @@ html{scroll-padding-top:124px}
 @media(max-width:560px){.grid,.row .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .p{display:inline-block;white-space:nowrap}.tile .cost .p{display:block}.tile .cost .p:has(+s){display:inline-block}.tile .cost .p+.p{margin-left:0}
 @media(max-width:560px){.sh{gap:4px 10px}.sh h2{font-size:20px}.ends{font-size:14px;padding:3px 8px}}
+
+/* ---- motion and foil ----
+   Each card is: foil (::before), the item, a moving glare (::after), then the text.
+   --x and --y run from -1 to 1 and follow the mouse. On touch screens scrolling moves the light instead. */
+@property --glow{syntax:"<color>";inherits:true;initial-value:#2fb3a3}
+@view-transition{navigation:auto}
+header{view-transition-name:site-header}.hero .art{view-transition-name:card}
+::view-transition-group(*){animation-duration:.42s;animation-timing-function:cubic-bezier(.2,.85,.25,1)}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.25s}
+::view-transition-old(card),::view-transition-new(card){height:100%;width:100%;object-fit:cover;overflow:clip;border-radius:16px}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(110vmax 62vmax at 72% -18%,color-mix(in oklab,var(--glow) 24%,transparent),transparent 70%);transition:--glow .9s}
+html{background:var(--bg)}body{background:none}
+.tile{view-timeline:--pass block}
+.tile>*,.hero .art{overflow:clip;isolation:isolate;transform:perspective(900px) rotateX(calc(var(--y,0)*-8deg)) rotateY(calc(var(--x,0)*9deg));transition:transform .22s ease-out,box-shadow .3s;box-shadow:inset 0 1px 0 #fff7,inset 0 0 0 1px #ffffff24,0 8px 20px -10px #000c}
+.big>*,.hero .art{--deg:5deg;transform:perspective(1300px) rotateX(calc(var(--y,0)*-5deg)) rotateY(calc(var(--x,0)*6deg))}
+.tile>*::before,.hero .art::before{content:"";position:absolute;inset:-70% -70% -70% calc(-70% + var(--o,0%));z-index:-2;pointer-events:none;
+  background:repeating-linear-gradient(114deg,#fff0 0 3px,#ffffff1c 3px 4px),
+  repeating-linear-gradient(114deg,transparent 0,oklch(from var(--c) .9 .1 calc(h + 50)/.55) 7%,#ffffffa6 10%,oklch(from var(--c) .82 .13 calc(h - 45)/.5) 13%,transparent 21%,#0000002e 27%,transparent 34%);
+  transform:translate(calc(var(--x,0)*10%),calc(var(--y,0)*7%));transition:transform .22s ease-out}
+.tile>*::after,.hero .art::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(circle at calc(50% + var(--x,0)*50%) calc(50% + var(--y,0)*50%),#ffffff80,#ffffff1f 32%,transparent 58%);mix-blend-mode:soft-light}
+.tile .txt{z-index:1}
+.tile .art,.tile>a:hover .art{transition:transform .22s ease-out;transform:translate(calc(var(--x,0)*-7px),calc(var(--y,0)*-6px)) scale(var(--lift,1))}
+.tile .art img,.hero .art img{filter:drop-shadow(0 9px 7px #0007)}
+.hero .art img{transition:transform .22s ease-out;transform:translate(calc(var(--x,0)*-14px),calc(var(--y,0)*-12px))}
+@media(hover:hover){.tile>a:hover,.hero .art:hover{--lift:1.09;box-shadow:inset 0 1px 0 #fffc,inset 0 0 0 1px #ffffff66,0 22px 38px -14px #000,0 0 34px -8px var(--c)}.tile>a:hover{outline:0;z-index:2}.tile>a:hover::after,.hero .art:hover::after{opacity:1}.tile:hover{z-index:2;position:relative}}
+.tile>a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.tile>a:active{scale:.975}
+@supports(animation-timeline:view()){
+  .tile>*::before{animation:shine linear both;animation-timeline:--pass}
+  @media(hover:none){.tile>*{animation:roll linear both;animation-timeline:--pass}.tile .art{animation:float linear both;animation-timeline:--pass}}
+}
+@keyframes shine{from{translate:-13% -8%}to{translate:13% 8%}}
+@keyframes roll{from{transform:rotateX(-16deg)}24%,76%{transform:none}to{transform:rotateX(16deg)}}
+@keyframes float{from{transform:translateY(9px)}to{transform:translateY(-9px)}}
+/* arriving */
+.fx .show:not(.in){opacity:0;transform:translateY(38px) scale(.94)}
+.fx .show{transition:opacity .4s ease-out,transform .75s cubic-bezier(.16,1,.3,1);transition-delay:var(--d,0ms)}
+.fx .sh.show:not(.in){transform:translateX(-26px)}
+.fx .top h1,.fx .top .sub,.fx .top .clock,.fx .jump a,.fx .hero .art,.fx .facts>*{animation:rise .7s cubic-bezier(.16,1,.3,1) backwards}
+.fx .top .sub{animation-delay:60ms}.fx .clock:nth-child(1){animation-delay:100ms}.fx .clock:nth-child(2){animation-delay:170ms}.fx .clock:nth-child(3){animation-delay:240ms}
+.fx .jump a:nth-child(1){animation-delay:120ms}.fx .jump a:nth-child(2){animation-delay:170ms}.fx .jump a:nth-child(3){animation-delay:220ms}.fx .jump a:nth-child(4){animation-delay:270ms}.fx .jump a:nth-child(5){animation-delay:320ms}.fx .jump a:nth-child(n+6){animation-delay:370ms}
+.fx .facts>:nth-child(2){animation-delay:60ms}.fx .facts>:nth-child(3){animation-delay:120ms}.fx .facts>:nth-child(n+4){animation-delay:180ms}
+@keyframes rise{from{opacity:0;translate:0 20px}}
+.jump a{transition:border-color .3s,color .3s;color:var(--soft)}.jump a:hover,.jump a.here{color:var(--ink)}.jump a.here{border-color:var(--c)}
+.jump a::before{transition:scale .3s}.jump a.here::before{scale:1.25}
+/* every shape of screen */
+@media(min-width:1700px){.wrap{max-width:1720px}.grid{grid-template-columns:repeat(auto-fill,minmax(204px,1fr));gap:15px}}
+@media(min-width:2400px){.wrap{max-width:2280px}.grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}.txt strong{font-size:20px}.cost{font-size:20px}.txt .type,.seen{font-size:16px}.big strong{font-size:34px}.big .cost{font-size:27px}}
+@media(max-height:520px){header,.jump{position:static}html{scroll-padding-top:12px}.home .top{padding-block:10px 4px}.home .top .sub,.sh p{display:none}.shop,.shop:nth-of-type(even){padding-top:12px}.sh{margin-bottom:8px}}
+@media(max-height:520px) and (min-width:600px){.bar{flex-wrap:nowrap;padding-block:0;min-height:52px;gap:14px}.logo{font-size:0;gap:0}header nav{order:2;flex:0 1 auto;margin:0;padding:0}header nav a{padding-inline:9px}.find{order:3}.home .top .wrap{display:flex;justify-content:space-between;align-items:center}.home h1{font-size:22px}.clocks{gap:0 18px}.clock span{font-size:12.5px}.clock b{font-size:17px}}
+@media(max-width:340px){.txt strong{font-size:14.5px}.cost{font-size:14.5px}header nav a{padding-inline:6px;font-size:13.5px}}
+@media(prefers-reduced-motion:reduce){@view-transition{navigation:none}*,*::before,*::after{animation:none!important;transition:none!important}.tile>*,.tile .art,.tile>a:hover .art,.hero .art,.hero .art img{transform:none}}
+@media print{.fx .show:not(.in){opacity:1;transform:none}}
+header nav a{flex:none}.jump{background:#131417}
+.big>*{aspect-ratio:.82;height:auto;min-height:100%}
+.tile:nth-child(3n+2){--o:9%}.tile:nth-child(5n+3){--o:-11%}.tile:nth-child(7n+4){--o:4%}.tile:nth-child(4n+1){--o:-5%}
+@media(hover:none){.tile{perspective:800px}}
+@media(max-width:560px){.big>*{aspect-ratio:1.18}.big+.big>*{aspect-ratio:.82}}
+@media(max-width:340px){.tile:not(.big)>*,.big+.big>*{aspect-ratio:.68}}
