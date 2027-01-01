@@ -2,6 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { insights } from './insights.js';
 import { ROOT, gameDir, gameIds, loadGame, readJson, writeSafe, pool } from './util.js';
 import { loadHistory, appearances, endOf } from './history.js';
 import { imageName } from './images.js';
@@ -76,8 +77,8 @@ export async function buildGame(id, { out = path.join(ROOT, 'dist', id), now = D
 
   const entry = (k, note) => { const c = cat[k] ?? {}, u = url(k), im = imgOf(c), x = `${im ? `<img src="${im}" alt="" width="52" height="52" loading="lazy">` : '<span class="ph"></span>'}<span>${esc(nameOf(k))}<small>${note}</small></span>`; return `<li>${u ? `<a href="${u}">${x}</a>` : `<div>${x}</div>`}</li>`; };
   // How many of a trader's well-recorded visits included an item.
-  const starts = Object.fromEntries(game.shops.map(q => [q.id, new Set(history.offers.filter(o => o.shop === q.id && o.start >= game.solidFrom).map(o => o.start))]));
-  const share = (k, id) => { const all = starts[id].size, n = new Set(items.get(k).filter(o => o.shop === id && o.start >= game.solidFrom).map(o => o.start)).size; return { n, all }; };
+  const starts = Object.fromEntries(game.shops.map(q => [q.id, new Set(history.offers.filter(o => o.shop === q.id && o.start >= game.solidFrom && !bulk(o)).map(o => o.start))]));
+  const share = (k, id) => { const all = starts[id].size, n = new Set(items.get(k).filter(o => o.shop === id && o.start >= game.solidFrom && !bulk(o)).map(o => o.start)).size; return { n, all }; };
   const css = (await fs.readFile(path.join(ROOT, 'core/assets/site.css'), 'utf8')).replace(/\/\*[^]*?\*\//g, '').replace(/\n\s*/g, '\n');
   const pages = [];
   function page(p, { title, desc, body, cls = '', index = true, image, mod }) {
@@ -117,7 +118,7 @@ export async function buildGame(id, { out = path.join(ROOT, 'dist', id), now = D
 const fresh = g => { const n = g.filter(o => !info.get(o.item)?.a.some(x => x.start < o.start - 1)).length; return !n ? '' : n === g.length ? (n === 1 ? ' New to our records.' : ` All ${n} are new to our records.`) : ` ${n} of ${g.length} ${n === 1 ? 'is' : 'are'} new to our records.`; };
   for (const s of game.shops) {
     const all = byShop.get(s.id) ?? [], list = (s.id === 'market' && free.length >= 6 ? all.filter(o => !free.includes(o)) : all).sort((a, b) => rank(a) - rank(b)), n = next[s.id];
-    const more = s.page ? `<a class="more" href="/${s.page}/">Past stock</a>` : '';
+    const more = s.page ? `<a class="more" href="/${s.page}/">Past stock</a>` : s.id === 'darvo' ? '<a class="more" href="/darvo/">Is it a good price?</a>' : '';
     if (list.length) {
       const groups = s.id === 'market' ? [...Map.groupBy(list, o => o.end)].sort((a, b) => a[0] - b[0]) : [[0, list]];
       groups.forEach(([, g], k) => { const same = new Set(g.map(o => o.end)).size === 1 && g.length > 1; blocks.push({ s, id: k ? `${s.id}-${k + 1}` : s.id, n: g.length, name: s.name, small: s.small, html: `<div class="sh"><h2>${esc(s.name)}</h2>${same ? leaves(g[0].end) : ''}<p>${esc(s.blurb)}${s.small ? '' : fresh(g)}</p>${more}</div>${s.small && g.length === 1 ? `<ul class="grid" style="grid-template-columns:minmax(0,1fr)">${tile(g[0], { wide: true })}</ul>` : fold(g, 18, { sameEnd: same, lead: s.small || s.id === 'market' || g.length < 6 ? 0 : 2 })}` }); });
@@ -159,6 +160,8 @@ const fresh = g => { const n = g.filter(o => !info.get(o.item)?.a.some(x => x.st
   const noticeFor = name => { for (const n of notices) { if (n.items.includes(name)) return { n }; const of = Object.keys(n.parts ?? {}).find(k => n.parts[k].includes(name) || name === `${k} Pack`); if (of) return { n, of }; } return null; };
   const source = n => `<a href="${n.source}" rel="noopener">Official page</a>`;
 
+  const charts = !game.charts ? { strip: () => '', build: async () => {} } : insights({ game, history, items, info, cat, url, nameOf, price, imgOf, day, time, plural, esc, bulk, endOf, now, live, notices, source, page, entry });
+
   await pool(known, 16, async i => {
     const { key, c, a, on } = i, name = full(i);
     const cur = on[0], last = a[0], prev = cur ? a[1] : null, sh = shop[(cur ?? last).shop], stand = alwaysOn.get(key);
@@ -192,6 +195,7 @@ ${game.ads.item ? `<div class="ad">${game.ads.item}</div>` : ''}
 ${back}<h2>When it was sold</h2><div class="line" role="img" aria-label="${esc(plural(a.length, 'sale'))} since ${day(from)}, listed in the table below"><div class="track">${a.map(v => `<i title="${esc(shop[v.shop].name)}: ${day(v.start)} to ${day(v.end)}" style="left:${x(v.start).toFixed(2)}%;width:${Math.max(0.5, x(Math.min(v.end, now)) - x(v.start)).toFixed(2)}%;background:${shop[v.shop].accent}"></i>`).join('')}</div>${years.map(y => `<span style="left:${x(Date.UTC(y, 0)).toFixed(2)}%">${y}</span>`).join('')}</div>
 ${sold.length > 1 ? `<p class="key">${sold.map(s => `<span><i style="background:${s.accent}"></i>${esc(s.name)}</span>`).join('')}</p>` : ''}
 ${priceChart(items.get(key), game)}
+${charts.strip(key)}
 <div class="scroll"><table><thead><tr><th>Seller</th><th>From</th><th>To</th><th>Price</th></tr></thead><tbody>${rows}</tbody></table></div>
 <p class="note">Counts are minimums. Our records start in ${esc(game.recordsFrom)} and have some gaps. <a href="/about/">More about the data</a></p>
 ${c.contents?.length ? `<h2>What's inside</h2><ul class="mini">${c.contents.map(p => { const u = url(p.item), im = pic(p.image); const inner = `${im ? `<img src="${im}" alt="" width="52" height="52" loading="lazy">` : '<span class="ph"></span>'}<span>${p.qty > 1 ? `${p.qty} × ` : ''}${esc(p.name)}</span>`; return `<li>${u ? `<a href="${u}">${inner}</a>` : `<div>${inner}</div>`}</li>`; }).join('')}</ul>` : ''}
@@ -217,17 +221,22 @@ ${inBundles.has(key) ? `<h2>Also sold inside</h2><ul class="mini">${[...inBundle
       title: `${s.name}: ${list.length ? 'current stock' : 'next visit'} and full history`, desc: `${s.name} in ${game.gameName}: ${list.length ? `everything on sale until ${day(list[0].end)}` : n ? `next visit ${day(n.start)}${n.place ? ` at ${n.place}` : ''}` : 'past stock'}, plus every past stock list we have on record.`, mod: list.length ? list[0].start : wins[0]?.[1][0].end,
       body: `<div class="top"><div class="wrap"><div><h1>${esc(s.name)}</h1><p class="sub">${esc(s.blurb)}</p></div><div class="clocks one">${list.length ? clock({ s: { ...s, id: 'now' }, t: list[0].end, label: 'x' }).replace(`${esc(s.name)} x`, s.id === 'prime' ? 'Next rotation in' : 'Leaves in') : n?.start > now ? clock({ s: { ...s, id: 'past' }, t: n.start, label: 'lands in', place: n.place }) : ''}</div></div></div>
 ${list.length ? `<section id="now" class="shop" style="--c:${s.accent}"><div class="wrap"><div class="sh"><h2>On sale now</h2></div>${grid(list.sort((a, b) => rank(a) - rank(b)), { eager: true, sameEnd: true, lead: 2, history: true })}</div></section>` : ''}
-${notices.filter(q => q.shop === s.id).map(q => `<section id="next" class="shop" style="--c:${s.accent}"><div class="wrap"><div class="sh"><h2>Coming ${day(q.from)}</h2><p>Announced for ${esc(q.name)}, until ${day(q.to)}. ${source(q)}.</p></div><ul class="mini">${q.items.map(nm => known.find(i => i.c.name === nm)).filter(Boolean).map(i => entry(i.key, `Last here ${day(i.a[0].end)}`)).join('')}</ul></div></section>`).join('')}${usual}<section id="past" class="shop" style="--c:${s.accent}"><div class="wrap"><div class="sh"><h2>Past stock</h2><p>${plural(wins.length, 'stock list')} on record</p><a class="more" href="/${s.page}/every-item/">Every item, and when it was last here</a></div><ol class="visits">${wins.map(([t, o]) => `<li${o.length > 100 ? ' class="lots"' : ''}><a href="/${s.page}/${slug(t)}/"><b>${day(t)}</b><span>${esc(label(t, o))}</span><small>${plural(o.length, 'item')}</small></a></li>`).join('')}</ol></div></section>
+${notices.filter(q => q.shop === s.id).map(q => `<section id="next" class="shop" style="--c:${s.accent}"><div class="wrap"><div class="sh"><h2>Coming ${day(q.from)}</h2><p>Announced for ${esc(q.name)}, until ${day(q.to)}. ${source(q)}.</p></div><ul class="mini">${q.items.map(nm => known.find(i => i.c.name === nm)).filter(Boolean).map(i => entry(i.key, `Last here ${day(i.a[0].end)}`)).join('')}</ul></div></section>`).join('')}${usual}<section id="past" class="shop" style="--c:${s.accent}"><div class="wrap"><div class="sh"><h2>Past stock</h2><p>${plural(wins.length, 'stock list')} on record</p><span class="more links">${(s.id === 'baro' ? [['/baro/rarest/', 'Rarest items'], ['/baro/history/', 'Every visit in one chart']] : s.id === 'prime' ? [['/prime-resurgence/gaps/', 'How long each Prime has been away']] : []).map(([h, t]) => `<a href="${h}">${t}</a>`).join('')}<a href="/${s.page}/every-item/">Every item</a></span></div><ol class="visits">${wins.map(([t, o]) => `<li${o.length > 100 ? ' class="lots"' : ''}><a href="/${s.page}/${slug(t)}/"><b>${day(t)}</b><span>${esc(label(t, o))}</span><small>${plural(o.length, 'item')}</small></a></li>`).join('')}</ol></div></section>
 ${st.length ? `<section class="shop" style="--c:${s.accent}"><div class="wrap"><div class="sh"><h2>Always available</h2><p>These stay on sale between rotations.</p></div>${grid(st, { when: 'standing' })}</div></section>` : ''}`,
     });
+    // How one visit compares: its size, what was new, and the bill for all of it.
+    const report = (t, o) => { const extra = meta(t)?.unlisted ?? [], debut = t >= game.solidFrom ? o.filter(q => !earlier(q).length).length + extra.length : 0, sum = o.reduce((n, q) => n + (q.price?.find(p => p[1] === 'ducats')?.[0] ?? 0), 0);
+      return `. ${debut ? `${debut} new to our records. ` : ''}${sum ? `Buying ${extra.length ? 'all the items below' : 'everything'} once took ${sum.toLocaleString('en-GB')} ducats` : 'Past stock'}${extra.length ? `. He also sold ${extra.map(esc).join(' and ')}, which we have no picture or price for` : ''}${meta(t)?.via === 'wiki' ? '. We missed this visit, so the list comes from the <a href="https://wiki.warframe.com/w/Baro_Ki%27Teer">Warframe wiki</a>' : ''}`; };
     for (let w = 0; w < wins.length; w++) {
       const [t, o] = wins[w], end = Math.max(...o.map(endOf)), older = wins[w + 1], newer = wins[w - 1];
       await page(`/${s.page}/${slug(t)}/`, {
         title: `${s.name} stock, ${day(t)}`, desc: `All ${o.length} items ${s.name} sold from ${day(t)} to ${day(end)} in ${game.gameName}, with prices.`, mod: end <= now ? end : t,
-        body: `<div class="top"><div class="wrap"><div><nav class="crumb"><a href="/${s.page}/">${esc(s.name)}</a></nav><h1>${day(t)} to ${day(end)}</h1><p class="sub">${esc([label(t, o), plural(o.length, 'item')].filter(Boolean).join(', '))}${t >= game.solidFrom ? `. Longest away first${s.id === 'baro' ? ', not counting TennoCon' : ''}. Records before June 2024 have gaps.` : ''}</p></div><p class="pager">${older ? `<a href="/${s.page}/${slug(older[0])}/">Older: ${day(older[0])}</a>` : ''}${newer ? `<a href="/${s.page}/${slug(newer[0])}/">Newer: ${day(newer[0])}</a>` : ''}</p></div></div><section class="shop" style="--c:${s.accent}"><div class="wrap">${grid(o.toSorted((a, b) => (t >= game.solidFrom ? (lastHere(a)?.start ?? 0) - (lastHere(b)?.start ?? 0) : 0) || rank(a) - rank(b)), { when: 'past', eager: true, history: true })}</div></section>`,
+        body: `<div class="top"><div class="wrap"><div><nav class="crumb"><a href="/${s.page}/">${esc(s.name)}</a></nav><h1>${day(t)} to ${day(end)}</h1><p class="sub">${esc([label(t, o), plural(o.length + (meta(t)?.unlisted?.length ?? 0), 'item')].filter(Boolean).join(', '))}${s.id === 'baro' && !bulk(o[0]) ? report(t, o) : ''}${t >= game.solidFrom ? `. Longest away first${s.id === 'baro' ? ', not counting TennoCon' : ''}. Records before June 2024 have gaps.` : ''}</p></div><p class="pager">${older ? `<a href="/${s.page}/${slug(older[0])}/">Older: ${day(older[0])}</a>` : ''}${newer ? `<a href="/${s.page}/${slug(newer[0])}/">Newer: ${day(newer[0])}</a>` : ''}</p></div></div><section class="shop" style="--c:${s.accent}"><div class="wrap">${grid(o.toSorted((a, b) => (t >= game.solidFrom ? (lastHere(a)?.start ?? 0) - (lastHere(b)?.start ?? 0) : 0) || rank(a) - rank(b)), { when: 'past', eager: true, history: true })}</div></section>`,
       });
     }
   }
+
+  await charts.build();
 
   // ---------- Price tracker ----------
   {

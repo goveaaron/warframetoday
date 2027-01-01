@@ -145,3 +145,13 @@ test('announcements carry an official link and name real items', async () => {
   const names = new Set(Object.values(items).flatMap(c => [c.name, ...(c.contents ?? []).map(x => x.name)]));
   for (const n of notices) { assert.ok(n.source.startsWith('https://www.warframe.com/')); assert.ok(n.kind === 'permanent' || n.to > n.from); for (const i of n.items) assert.ok(names.has(i), i); }
 });
+
+test('TennoCon and gaps never count as regular Baro visits', async () => {
+  const h = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../games/warframe/data/history.json', import.meta.url), 'utf8'));
+  const { insights } = await import('../core/insights.js'), game = (await import('../games/warframe/game.js')).default;
+  const size = Map.groupBy(h.offers.filter(o => o.shop === 'baro'), o => o.start), bulk = o => size.get(o.start)?.length > 200;
+  const v = insights({ game, history: h, items: new Map(), info: new Map(), cat: {}, url: () => null, nameOf: k => k, live: [], notices: [], bulk, endOf: o => o.end, now: Date.now() }).visits.map(([t]) => t);
+  assert.ok(v.every(t => size.get(t).length < 200));
+  // No unexplained hole: regular visits are never more than three weeks apart.
+  for (let n = 1; n < v.length; n++) assert.ok(v[n] - v[n - 1] < 22 * 86400e3, new Date(v[n]).toISOString());
+});

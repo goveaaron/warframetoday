@@ -33,7 +33,7 @@ for (const id of await gameIds()) {
   for (const [name, width, height] of [['small phone', 320, 640], ['phone', 390, 844], ['sideways phone', 844, 390], ['tablet', 820, 1180], ['computer', 1440, 900], ['wide screen', 2560, 1080]]) {
     const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
     page.on('pageerror', e => say(`${name}: script error: ${e.message}`));
-    for (const path of ['/', '/items/', '/prices/', ...game.shops.filter(s => s.page).map(s => `/${s.page}/`)]) {
+    for (const path of ['/', '/items/', '/prices/', ...game.shops.filter(s => s.page).map(s => `/${s.page}/`), ...(game.charts ? ['/darvo/', '/baro/rarest/', '/baro/history/', '/prime-resurgence/gaps/'] : [])]) {
       const r = await page.goto(base + path, { waitUntil: 'networkidle' });
       if (r.status() !== 200) { say(`${name}: ${path} answered ${r.status()}`); continue; }
       const f = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, tiles: document.querySelectorAll('.tile').length, broken: [...document.images].filter(i => i.complete && !i.naturalWidth).length, cut: [...document.querySelectorAll('.tile:not(.wide) .txt')].filter(t => t.offsetHeight > t.parentElement.offsetHeight * 0.85).length, flat: [...document.querySelectorAll('.tile')].filter(t => t.offsetHeight && t.offsetHeight < 120).length, first: document.querySelector('.tile')?.getBoundingClientRect().top }));

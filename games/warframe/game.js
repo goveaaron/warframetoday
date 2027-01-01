@@ -13,8 +13,11 @@ export default {
   tagline: "What's in the Warframe store right now",
   description: "Today's Warframe store: Baro Ki'Teer, Prime Resurgence, Darvo's daily deal and limited-time skins, with prices, countdowns and when each item was last sold.",
   publisher: 'Digital Extremes Ltd.',
-  sourceNote: "Live stock comes from Warframe's public game feed, read directly or through the community service warframestat.us. Past stock comes from daily copies of that same feed: near-daily since 10 June 2024, with gaps before that back to May 2023. Offers that came and went inside a gap are missing, so treat counts as minimums.",
+  sourceNote: "Live stock comes from Warframe's public game feed, read directly or through the community service warframestat.us. Past stock comes from daily copies of that same feed: near-daily since 10 June 2024, with gaps before that back to May 2023, and two since: 16 to 21 August and 1 to 14 November 2026. Baro's visit on 6 November 2026 fell in the second, so its stock list comes from the community-run Warframe wiki (wiki.warframe.com, CC BY-NC-SA). Other offers that came and went inside a gap are missing, so treat counts as minimums.",
   recordsFrom: 'May 2023',
+  charts: true, // the extra chart pages in core/insights.js need this game's sellers
+  // Listed as discontinued by the community wiki, so left out of the "longest away" ranking.
+  retired: ["Corrupted Bombard Specter", "Corrupted Bombard Specter Blueprint", "Elixis Latron Chest Plate", "Elixis Latron Leg Plate", "Elixis Latron Shoulder Plate"],
   // Daily records start here. Waits and monthly totals ignore anything earlier, because gaps would distort them.
   solidFrom: Date.UTC(2024, 5, 10),
   // Order and shades checked so neighbouring colours stay distinct, including for colour-blind visitors.
