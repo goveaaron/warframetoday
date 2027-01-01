@@ -2,7 +2,9 @@
 import { fetchSnapshot, validate } from './feed.js';
 import { refreshCatalogue, retype } from './catalogue.js';
 
+import notices from './notices.js';
 export default {
+  notices,
   id: 'warframe',
   gameName: 'Warframe',
   siteName: 'Warframe Today',

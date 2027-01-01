@@ -31,5 +31,9 @@ You run this site for an owner who is not technical and does not want to be the 
 - Edit the rule that exists in site.css. Do not add overrides at the end; stacked overrides caused the hover flicker.
 - No predicted return dates. State what the record shows.
 
+## Official announcements
+- The store feed does not say what is coming. Each week read https://www.warframe.com/en/news and add any dated return or permanent change to games/warframe/notices.js, with its official link.
+- Only list names the announcement gives. Anything inferred goes under `parts`, which the page words as unconfirmed.
+
 ## Checkpoint: 31 March 2027
 Tell the owner plainly whether to continue. Under about 1,000 visits a month and not rising: recommend stopping work on it and leaving it running by itself.

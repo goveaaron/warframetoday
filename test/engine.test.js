@@ -140,3 +140,8 @@ test('the calendar, feed and open data are valid and never invent a visit', asyn
   const store = JSON.parse(await fs.readFile(path.join(out, 'store.json'), 'utf8')); assert.ok(store.items.every(i => i.name && i.seller && i.until));
   await fs.rm(out, { recursive: true });
 });
+test('announcements carry an official link and name real items', async () => {
+  const notices = (await import('../games/warframe/notices.js')).default, { items } = JSON.parse(await fs.readFile('games/warframe/data/catalogue.json', 'utf8'));
+  const names = new Set(Object.values(items).flatMap(c => [c.name, ...(c.contents ?? []).map(x => x.name)]));
+  for (const n of notices) { assert.ok(n.source.startsWith('https://www.warframe.com/')); assert.ok(n.kind === 'permanent' || n.to > n.from); for (const i of n.items) assert.ok(names.has(i), i); }
+});
