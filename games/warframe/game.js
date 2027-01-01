@@ -38,6 +38,8 @@ export default {
     ['Regal Aya', 'Bought with real money and spent on ready-made Prime gear at Prime Resurgence.'],
   ],
   // Paste your ad network's code here once you are approved. Empty = nothing is shown.
+  // GoatCounter account name, e.g. 'warframetoday'. Empty means no visitor counter. Only fill it in once the owner has created the account.
+  counter: '',
   ads: { head: '', store: '', item: '' },
   // Names a past stock window, e.g. "Sevagoth Prime, Hydroid Prime".
   windowTitle: (shop, items) => (shop === 'prime' ? (l => (l.length > 5 ? `${l.slice(0, 4).join(', ')} and ${l.length - 4} more` : l.join(', ')))(items.filter(i => i.type === 'Warframe').map(i => i.name)) : ''),
