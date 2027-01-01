@@ -11,3 +11,8 @@ video/*.webp
 video/data.json
 video/saira.woff2
 video/package-lock.json
+video/kit/
+video/fr-limbo/
+video/limbo.js
+video/limbo.html
+video/limbo.json
