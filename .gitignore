@@ -3,3 +3,11 @@ dist/
 *.tmp
 .DS_Store
 .wrangler/
+video/fr/
+video/*.mp4
+video/*.wav
+video/*.png
+video/*.webp
+video/data.json
+video/saira.woff2
+video/package-lock.json
