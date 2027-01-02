@@ -1,5 +1,5 @@
 {
- "checked": 1798735200638,
+ "checked": 1798848607096,
  "items": {
   "/Lotus/Types/StoreItems/Packages/MegaPrimeVault/MPVNovaPrimeSinglePack": {
    "name": "Nova Prime Pack",
@@ -33686,6 +33686,34 @@
   "/Lotus/Types/StoreItems/Packages/MegaPrimeVault/MegaPrimeVaultLegends/LegendsMesaPrimeAccessoriesPack": {
    "name": null,
    "slug": "unidentified-legendsmesaprimeaccessoriespack"
+  },
+  "/Lotus/Types/StoreItems/Packages/DevilsTriadFloofBundle": {
+   "name": "Squishy Triad Floof Bundle",
+   "type": "Bundle",
+   "desc": "Bring home the familiar faces of the Devil’s Triad - whether friends or enemies, now cuddly for your convenience!",
+   "regular": 85,
+   "image": null,
+   "contents": [
+    {
+     "item": "/Lotus/Types/Items/ShipDecos/Plushies/PlushyLyon",
+     "name": "Lyon Floof",
+     "qty": 1,
+     "image": "https://content.warframe.com/PublicExport/Lotus/Interface/Icons/StoreIcons/ShipDecos/Decorations/PlushyLyon.png!00_ZqnXh0fcc6N4RPFdAhjALg"
+    },
+    {
+     "item": "/Lotus/Types/Items/ShipDecos/Plushies/PlushyMarie",
+     "name": "Marie Floof",
+     "qty": 1,
+     "image": "https://content.warframe.com/PublicExport/Lotus/Interface/Icons/StoreIcons/ShipDecos/Decorations/PlushyMarie.png!00_AJqS7D8UoxzkkUjUrCA5Og"
+    },
+    {
+     "item": "/Lotus/Types/Items/ShipDecos/Plushies/PlushyRoathe",
+     "name": "Roathe Floof",
+     "qty": 1,
+     "image": "https://content.warframe.com/PublicExport/Lotus/Interface/Icons/StoreIcons/ShipDecos/Decorations/PlushyRoathe.png!00_bvc9gz0UsZ-i73rl-lXwMA"
+    }
+   ],
+   "slug": "squishy-triad-floof-bundle"
   }
  }
 }
